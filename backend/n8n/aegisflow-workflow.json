@@ -1,0 +1,88 @@
+{
+  "name": "AegisFlow Automated Threat Intelligence & Auto-Remediation",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "aegisflow-nginx-ingest",
+        "responseMode": "lastNode"
+      },
+      "id": "webhook-ingest",
+      "name": "Nginx Log Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.rawLog || '';\nconst match = raw.match(/^(\\S+)\\s+\\S+\\s+\\S+\\s+\\[([^\\]]+)\\]\\s+\"([A-Z]+)\\s+([^\\s\"]+)[^\"]*\"\\s+(\\d{3})\\s+\\S+(?:\\s+\"[^\"]*\"\\s+\"([^\"]*)\")?/);\nif (!match) {\n  return [{ json: $input.first().json }];\n}\nreturn [{\n  json: {\n    ip: match[1],\n    timestamp: match[2],\n    method: match[3],\n    path: match[4],\n    statusCode: Number(match[5]),\n    userAgent: match[6] || 'unknown'\n  }\n}];"
+      },
+      "id": "parse-nginx",
+      "name": "Parse Nginx Log to JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5000/predict",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "flask-ml-score",
+      "name": "Flask ML API (XGBoost / RF)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "conditions": [{ "leftValue": "={{ $json.threat_score }}", "rightValue": 80, "operator": { "type": "number", "operation": "gt" } }]
+              },
+              "outputKey": "Malicious (>80)"
+            },
+            {
+              "conditions": {
+                "conditions": [{ "leftValue": "={{ $json.threat_score }}", "rightValue": 20, "operator": { "type": "number", "operation": "gte" } }]
+              },
+              "outputKey": "Suspicious (20-80)"
+            }
+          ]
+        },
+        "fallbackOutput": "extra"
+      },
+      "id": "graduated-switch",
+      "name": "Graduated Response Switch",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [940, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:4000/api/blocked-ips",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ ip: $('Parse Nginx Log to JSON').item.json.ip, path: $('Parse Nginx Log to JSON').item.json.path, type: $json.label || 'High Risk', confidence: $json.threat_score, source: 'n8n-auto' }) }}"
+      },
+      "id": "firewall-block",
+      "name": "Auto-Block IP via AegisFlow API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1200, 200]
+    }
+  ],
+  "connections": {
+    "Nginx Log Webhook": { "main": [[{ "node": "Parse Nginx Log to JSON", "type": "main", "index": 0 }]] },
+    "Parse Nginx Log to JSON": { "main": [[{ "node": "Flask ML API (XGBoost / RF)", "type": "main", "index": 0 }]] },
+    "Flask ML API (XGBoost / RF)": { "main": [[{ "node": "Graduated Response Switch", "type": "main", "index": 0 }]] },
+    "Graduated Response Switch": { "main": [[{ "node": "Auto-Block IP via AegisFlow API", "type": "main", "index": 0 }], [], []] }
+  },
+  "active": false
+}

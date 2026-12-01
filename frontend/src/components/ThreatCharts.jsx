@@ -1,0 +1,283 @@
+import React, { useState } from 'react';
+import { TIMELINE_BARS, TIMELINE_WAVE, NGINX_BARS } from '../data/socData';
+
+export function ThreatActivityTimeline({ bars = TIMELINE_BARS, wave = TIMELINE_WAVE }) {
+  const [hoverIdx, setHoverIdx] = useState(null);
+
+  const wavePath = (() => {
+    const w = 240;
+    const h = 58;
+    const step = w / Math.max(1, wave.length - 1);
+    const pts = wave.map((v, i) => [i * step, h - (v / 100) * (h - 8)]);
+    let d = `M ${pts[0][0]} ${pts[0][1]}`;
+    for (let i = 1; i < pts.length; i++) {
+      const cx = (pts[i - 1][0] + pts[i][0]) / 2;
+      d += ` Q ${pts[i - 1][0]} ${pts[i - 1][1]}, ${cx} ${(pts[i - 1][1] + pts[i][1]) / 2}`;
+    }
+    d += ` L ${pts[pts.length - 1][0]} ${pts[pts.length - 1][1]}`;
+    return {
+      line: d,
+      area: `${d} L ${w} ${h} L 0 ${h} Z`,
+    };
+  })();
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {/* Upper Histogram Bars */}
+      <div style={{ position: 'relative' }}>
+        <div
+          style={{
+            height: 76,
+            display: 'flex',
+            alignItems: 'flex-end',
+            gap: 3,
+            padding: '4px 6px 0',
+            borderBottom: '1px solid rgba(56, 189, 208, 0.14)',
+          }}
+        >
+          {bars.map((val, i) => {
+            const active = hoverIdx === i;
+            return (
+              <div
+                key={i}
+                onMouseEnter={() => setHoverIdx(i)}
+                onMouseLeave={() => setHoverIdx(null)}
+                style={{
+                  flex: 1,
+                  height: `${val}%`,
+                  borderRadius: '2px 2px 0 0',
+                  background: active
+                    ? '#5ffbf1'
+                    : i % 4 === 0
+                    ? 'rgba(34, 230, 245, 0.9)'
+                    : 'rgba(34, 230, 245, 0.42)',
+                  boxShadow: active ? '0 0 12px #22e6f5' : 'none',
+                  transform: active ? 'scaleY(1.12)' : 'scaleY(1)',
+                  transformOrigin: 'bottom',
+                  transition: 'height 0.45s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease',
+                  cursor: 'pointer',
+                }}
+                title={`Interval #${i + 1}: ${val} threats`}
+              />
+            );
+          })}
+        </div>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            fontSize: 10,
+            color: 'var(--text-muted)',
+            marginTop: 4,
+            padding: '0 8px',
+          }}
+        >
+          <span>1s</span>
+          <span>{hoverIdx !== null ? `${bars[hoverIdx]} events` : 'LIVE'}</span>
+        </div>
+      </div>
+
+      {/* Lower Spline Area Chart */}
+      <div>
+        <svg viewBox="0 0 240 60" style={{ width: '100%', height: 64, overflow: 'visible' }}>
+          <defs>
+            <linearGradient id="waveFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#22e6f5" stopOpacity="0.55" />
+              <stop offset="100%" stopColor="#22e6f5" stopOpacity="0.02" />
+            </linearGradient>
+          </defs>
+          <path d={wavePath.area} fill="url(#waveFill)" style={{ transition: 'all 0.45s ease' }} />
+          <path
+            d={wavePath.line}
+            fill="none"
+            stroke="#22e6f5"
+            strokeWidth="2"
+            style={{
+              filter: 'drop-shadow(0 0 6px rgba(34,230,245,0.7))',
+              transition: 'all 0.45s ease',
+            }}
+          />
+        </svg>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            fontSize: 10,
+            color: 'var(--text-muted)',
+            marginTop: 2,
+            padding: '0 8px',
+          }}
+        >
+          <span>15s</span>
+          <span>NOW</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function ActiveThreatGauge({ count = 983 }) {
+  const max = 1400;
+  const pct = Math.min(1, count / max);
+  const radius = 66;
+  const circumference = Math.PI * radius;
+  const dashOffset = circumference * (1 - pct);
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: 4 }}>
+      <svg viewBox="0 0 180 105" style={{ width: 205, height: 112 }}>
+        <defs>
+          <linearGradient id="gaugeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#18c9c2" />
+            <stop offset="70%" stopColor="#22e6f5" />
+            <stop offset="100%" stopColor="#7ffdf4" />
+          </linearGradient>
+        </defs>
+        {Array.from({ length: 25 }).map((_, i) => {
+          const angle = Math.PI + (i / 24) * Math.PI;
+          const x1 = 90 + Math.cos(angle) * 76;
+          const y1 = 88 + Math.sin(angle) * 76;
+          const x2 = 90 + Math.cos(angle) * 81;
+          const y2 = 88 + Math.sin(angle) * 81;
+          return (
+            <line
+              key={i}
+              x1={x1}
+              y1={y1}
+              x2={x2}
+              y2={y2}
+              stroke="rgba(138, 170, 179, 0.35)"
+              strokeWidth="1.5"
+            />
+          );
+        })}
+        <path
+          d="M 24 88 A 66 66 0 0 1 156 88"
+          fill="none"
+          stroke="rgba(255,255,255,0.08)"
+          strokeWidth="8"
+          strokeLinecap="round"
+        />
+        <path
+          d="M 24 88 A 66 66 0 0 1 156 88"
+          fill="none"
+          stroke="url(#gaugeGrad)"
+          strokeWidth="8"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={dashOffset}
+          style={{
+            transition: 'stroke-dashoffset 0.55s cubic-bezier(0.22, 1, 0.36, 1)',
+            filter: 'drop-shadow(0 0 8px rgba(34,230,245,0.6))',
+          }}
+        />
+        <text
+          x="90"
+          y="76"
+          textAnchor="middle"
+          fill="#f4fcfd"
+          fontSize="24"
+          fontWeight="700"
+          fontFamily="Space Grotesk, sans-serif"
+        >
+          {count}
+        </text>
+        <text x="90" y="94" textAnchor="middle" fill="#8aaab3" fontSize="9.5">
+          Active Threat Sources
+        </text>
+      </svg>
+    </div>
+  );
+}
+
+export function NginxVolumeChart({ events = '983,431', bars = NGINX_BARS }) {
+  const [hovered, setHovered] = useState(null);
+
+  const formattedEvents = typeof events === 'number' ? events.toLocaleString() : events;
+
+  return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginBottom: 8 }}>
+        <span
+          style={{
+            fontFamily: 'var(--font-display)',
+            fontSize: 17,
+            fontWeight: 700,
+            color: '#f4fcfd',
+          }}
+        >
+          {formattedEvents}
+        </span>
+        <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>Events</span>
+      </div>
+
+      <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            height: 76,
+            fontSize: 9.5,
+            color: 'var(--text-muted)',
+            fontFamily: 'var(--font-mono)',
+          }}
+        >
+          <span>1M</span>
+          <span>200K</span>
+          <span>0</span>
+        </div>
+
+        <div style={{ flex: 1, position: 'relative' }}>
+          <div
+            style={{
+              height: 76,
+              display: 'flex',
+              alignItems: 'flex-end',
+              gap: 3,
+              borderBottom: '1px solid rgba(56, 189, 208, 0.14)',
+              paddingBottom: 2,
+            }}
+          >
+            {bars.map((val, i) => (
+              <div
+                key={i}
+                onMouseEnter={() => setHovered(i)}
+                onMouseLeave={() => setHovered(null)}
+                style={{
+                  flex: 1,
+                  height: `${val}%`,
+                  borderRadius: '2px 2px 0 0',
+                  background:
+                    hovered === i
+                      ? '#5ffbf1'
+                      : 'linear-gradient(180deg, rgba(34,230,245,0.75) 0%, rgba(16,185,129,0.22) 100%)',
+                  transform: hovered === i ? 'scaleY(1.12)' : 'scaleY(1)',
+                  transformOrigin: 'bottom',
+                  transition: 'height 0.45s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease',
+                  cursor: 'pointer',
+                }}
+                title={`${(val * 380).toLocaleString()} req/s`}
+              />
+            ))}
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              fontSize: 9.5,
+              color: 'var(--text-muted)',
+              marginTop: 5,
+              fontFamily: 'var(--font-mono)',
+            }}
+          >
+            <span>-28s</span>
+            <span>-18s</span>
+            <span>-9s</span>
+            <span>LIVE</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,134 @@
+import React from 'react';
+import { Bell, Lock, Search, UserCheck } from 'lucide-react';
+import AegisLogo from './AegisLogo';
+
+function getInitials(name) {
+  if (!name) return 'AD';
+  const parts = name.trim().split(/\s+/);
+  return parts
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('');
+}
+
+export default function Topbar({
+  targetDomain,
+  adminUser,
+  onNavigate,
+  searchQuery,
+  onSearchChange,
+  unreadAlerts,
+  onOpenNotifications,
+}) {
+  return (
+    <header className="aegis-topbar">
+      <div className="topbar-left">
+        <button
+          type="button"
+          className="aegis-logo-btn"
+          onClick={() => onNavigate('dashboard')}
+          title="Return to SOC Overview"
+        >
+          <AegisLogo size={26} />
+          <span className="aegis-logo-title">AegisFlow SOC</span>
+        </button>
+      </div>
+
+      <div className="topbar-pills">
+        <button
+          type="button"
+          className="status-pill"
+          onClick={() => onNavigate('settings')}
+          title="Configure Monitored Target"
+        >
+          <span>
+            Target: <strong>{targetDomain}</strong>
+          </span>
+          <span className="online-badge">
+            <span className="pulse-dot green" />
+            ONLINE
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="status-pill"
+          onClick={() => onNavigate('ml')}
+          title="Inspect ML Ensemble"
+        >
+          <span>
+            Model: <strong>RF / XGBoost</strong>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="status-pill"
+          onClick={() => onNavigate('automation')}
+          title="Open n8n Auto-Remediation Flows"
+        >
+          <span>
+            n8n: <strong>Active</strong>
+          </span>
+          <span className="pulse-dot" />
+        </button>
+
+        <button
+          type="button"
+          className="status-pill"
+          onClick={() => onNavigate('admin')}
+          title={adminUser ? `Signed in as ${adminUser.name}` : 'Sign in to Admin Panel'}
+        >
+          {adminUser ? (
+            <>
+              <UserCheck size={13} color="#22e6f5" />
+              <span>
+                Admin: <strong>{adminUser.name}</strong>
+              </span>
+              <span className="pulse-dot green" />
+            </>
+          ) : (
+            <>
+              <Lock size={13} color="#f59e0b" />
+              <span>
+                Admin: <strong>Locked</strong>
+              </span>
+            </>
+          )}
+        </button>
+      </div>
+
+      <div className="topbar-right">
+        <div className="search-box">
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder="Search by Name etc..."
+            aria-label="Search threats, IPs, or pages"
+          />
+          <Search size={14} className="search-icon" />
+        </div>
+
+        <button
+          type="button"
+          className="icon-action-btn"
+          onClick={onOpenNotifications}
+          title="Security Notifications"
+        >
+          <Bell size={16} />
+          {unreadAlerts > 0 && <span className="notif-count">{unreadAlerts}</span>}
+        </button>
+
+        <button
+          type="button"
+          className="avatar-btn"
+          onClick={() => onNavigate('admin')}
+          title={adminUser ? `${adminUser.name} (${adminUser.role})` : 'Admin Login'}
+        >
+          {adminUser ? getInitials(adminUser.name) : <Lock size={14} />}
+        </button>
+      </div>
+    </header>
+  );
+}
