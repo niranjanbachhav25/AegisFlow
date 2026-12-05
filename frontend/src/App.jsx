@@ -100,26 +100,20 @@ export default function App() {
 
   const fetchLiveAnalytics = useCallback(async () => {
     try {
-      const live = await socApi.getLiveAnalytics();
+      const [live, blockedData] = await Promise.all([
+        socApi.getLiveAnalytics(),
+        socApi.listBlockedIps().catch(() => null),
+      ]);
       if (live && live.kpis) {
         setLiveAnalytics(live);
+        setUnreadAlerts(live.kpis.activeIncidents || 0);
       }
+      if (blockedData && Array.isArray(blockedData.items)) {
+        setFeed(blockedData.items);
+      }
+      setDbOnline(true);
     } catch {
-      // Fallback local 1s tick if backend is offline
-      setLiveAnalytics((prev) => ({
-        ...prev,
-        kpis: {
-          ...prev.kpis,
-          requestsPerMin: Math.max(900, prev.kpis.requestsPerMin + Math.round((Math.random() - 0.5) * 30)),
-          nginxEvents: prev.kpis.nginxEvents + 14 + Math.floor(Math.random() * 18),
-          activeThreatSources: 978 + Math.floor(Math.random() * 11),
-        },
-        charts: {
-          timelineBars: [...prev.charts.timelineBars.slice(1), 25 + Math.floor(Math.random() * 68)],
-          timelineWave: [...prev.charts.timelineWave.slice(1), 20 + Math.floor(Math.random() * 65)],
-          nginxBars: [...prev.charts.nginxBars.slice(1), 30 + Math.floor(Math.random() * 64)],
-        },
-      }));
+      setDbOnline(false);
     }
   }, []);
 

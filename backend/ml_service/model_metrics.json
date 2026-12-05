@@ -1,0 +1,92 @@
+{
+  "dataset": "CSE-CIC-IDS2018 (Parquet)",
+  "algorithm": "XGBoost (XGBClassifier multi:softprob)",
+  "total_rows": 127882,
+  "train_rows": 105066,
+  "test_rows": 25577,
+  "training_seconds": 6.49,
+  "accuracy_pct": 98.93,
+  "precision_pct": 99.07,
+  "recall_pct": 98.93,
+  "f1_pct": 98.99,
+  "classes": [
+    "Benign",
+    "Brute Force",
+    "DDoS / DoS",
+    "Web Attack"
+  ],
+  "features": [
+    "Flow Duration",
+    "Total Fwd Packets",
+    "Total Backward Packets",
+    "Fwd Packets Length Total",
+    "Bwd Packets Length Total",
+    "Fwd Packet Length Max",
+    "Fwd Packet Length Mean",
+    "Bwd Packet Length Mean",
+    "Flow Bytes/s",
+    "Flow Packets/s",
+    "Flow IAT Mean",
+    "Flow IAT Std",
+    "Flow IAT Max",
+    "Fwd Packets/s",
+    "Bwd Packets/s",
+    "Packet Length Mean",
+    "Avg Packet Size",
+    "SYN Flag Count",
+    "RST Flag Count",
+    "PSH Flag Count"
+  ],
+  "confusion_matrix": [
+    [
+      11245,
+      13,
+      93,
+      49
+    ],
+    [
+      26,
+      4068,
+      4,
+      16
+    ],
+    [
+      47,
+      0,
+      9944,
+      9
+    ],
+    [
+      14,
+      2,
+      0,
+      47
+    ]
+  ],
+  "per_class": {
+    "Benign": {
+      "precision_pct": 99.23,
+      "recall_pct": 98.64,
+      "f1_pct": 98.94,
+      "support": 11400
+    },
+    "Brute Force": {
+      "precision_pct": 99.63,
+      "recall_pct": 98.88,
+      "f1_pct": 99.26,
+      "support": 4114
+    },
+    "DDoS / DoS": {
+      "precision_pct": 99.03,
+      "recall_pct": 99.44,
+      "f1_pct": 99.24,
+      "support": 10000
+    },
+    "Web Attack": {
+      "precision_pct": 38.84,
+      "recall_pct": 74.6,
+      "f1_pct": 51.09,
+      "support": 63
+    }
+  }
+}

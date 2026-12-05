@@ -35,6 +35,9 @@ credentials.json
 # ================================
 # Runtime Databases & Logs
 # ================================
+Datasets/
+*.parquet
+*.csv
 *.db
 *.db-shm
 *.db-wal

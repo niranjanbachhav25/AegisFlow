@@ -4,6 +4,9 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "start": "node api/server.js"
+    "start": "node api/server.js",
+    "dummy": "node dummy_site/server.js",
+    "ml": "python ml_service/app.py",
+    "train": "python ml_service/train_xgboost.py"
   }
 }

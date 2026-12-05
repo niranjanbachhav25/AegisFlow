@@ -80,6 +80,15 @@ export default function DashboardPage({
             />
             {liveStreamEnabled ? 'Live 1s Stream: ON' : 'Live Stream: PAUSED'}
           </button>
+          <a
+            href="http://localhost:3000/"
+            target="_blank"
+            rel="noreferrer"
+            className="btn-3d ghost"
+            style={{ textDecoration: 'none' }}
+          >
+            Open Dummy Website (:3000)
+          </a>
           <button
             type="button"
             className="btn-3d"

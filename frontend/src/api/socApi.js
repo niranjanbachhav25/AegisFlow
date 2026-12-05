@@ -33,6 +33,7 @@ async function request(url, options = {}) {
 export const socApi = {
   getHealth: () => request('/api/health'),
   getLiveAnalytics: () => request('/api/analytics/live'),
+  getMlMetrics: () => request('/api/ml/metrics'),
 
   // Admin Auth
   loginAdmin: (username, password) =>
