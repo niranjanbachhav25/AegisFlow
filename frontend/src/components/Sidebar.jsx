@@ -30,11 +30,13 @@ const ICON_MAP = {
   Settings,
 };
 
-export default function Sidebar({ activePage, onSelectPage }) {
+export default function Sidebar({ activePage, onSelectPage, mobileOpen, onCloseMobile }) {
   const [expanded, setExpanded] = useState(false);
 
   const mainItems = MENU_ITEMS.filter((i) => i.section === 'main');
   const bottomItems = MENU_ITEMS.filter((i) => i.section === 'bottom');
+
+  const showLabels = expanded || mobileOpen;
 
   const renderItem = (item) => {
     const Icon = ICON_MAP[item.icon] || LayoutGrid;
@@ -44,11 +46,14 @@ export default function Sidebar({ activePage, onSelectPage }) {
         key={item.id}
         type="button"
         className={`nav-item-btn ${isActive ? 'active' : ''}`}
-        onClick={() => onSelectPage(item.id)}
+        onClick={() => {
+          onSelectPage(item.id);
+          if (onCloseMobile) onCloseMobile();
+        }}
         aria-current={isActive ? 'page' : undefined}
       >
         <Icon size={18} strokeWidth={isActive ? 2.2 : 1.8} />
-        {expanded && (
+        {showLabels && (
           <>
             <span>{item.shortLabel}</span>
             {item.badge && <span className="nav-badge">{item.badge}</span>}
@@ -60,7 +65,9 @@ export default function Sidebar({ activePage, onSelectPage }) {
   };
 
   return (
-    <aside className={`aegis-sidebar ${expanded ? 'expanded' : ''}`}>
+    <>
+      {mobileOpen && <div className="mobile-sidebar-backdrop" onClick={onCloseMobile} />}
+      <aside className={`aegis-sidebar ${expanded ? 'expanded' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
       <div style={{ width: '100%' }}>
         <button
           type="button"
@@ -81,6 +88,7 @@ export default function Sidebar({ activePage, onSelectPage }) {
           {bottomItems.map(renderItem)}
         </nav>
       </div>
-    </aside>
+      </aside>
+    </>
   );
 }

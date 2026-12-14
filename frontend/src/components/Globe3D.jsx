@@ -67,8 +67,9 @@ export default function Globe3D({ height = 370, activeThreatPulse = 0 }) {
     const container = mountRef.current;
     if (!container) return;
 
+    const fallbackHeight = typeof height === 'number' ? height : 320;
     const width = container.clientWidth || 500;
-    const h = container.clientHeight || height;
+    const h = container.clientHeight || fallbackHeight;
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(42, width / h, 0.1, 1000);
@@ -258,12 +259,14 @@ export default function Globe3D({ height = 370, activeThreatPulse = 0 }) {
     const onResize = () => {
       if (!container) return;
       const w = container.clientWidth || 500;
-      const ch = container.clientHeight || height;
+      const ch = container.clientHeight || fallbackHeight;
       camera.aspect = w / ch;
       camera.updateProjectionMatrix();
       renderer.setSize(w, ch);
     };
     window.addEventListener('resize', onResize);
+    const ro = new ResizeObserver(onResize);
+    ro.observe(container);
 
     const clock = new THREE.Clock();
     let animId;
@@ -294,6 +297,7 @@ export default function Globe3D({ height = 370, activeThreatPulse = 0 }) {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('resize', onResize);
+      ro.disconnect();
       renderer.dispose();
     };
   }, [height, activeThreatPulse]);

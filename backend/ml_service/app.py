@@ -44,8 +44,10 @@ ip_windows = defaultdict(lambda: deque(maxlen=200))
 
 SQLI_RE = re.compile(r"(\bor\b\s+1\s*=\s*1|union\s+select|drop\s+table|'--|;\s*delete\b|sleep\(\d+\))", re.I)
 XSS_RE = re.compile(r"(<script|onerror\s*=|onload\s*=|javascript:|document\.cookie)", re.I)
-PRIV_RE = re.compile(r"(\.\./|etc/passwd|/\.env|wp-config|db\.sql|backup\.zip|/private/|/secrets|/admin/dump)", re.I)
+PRIV_RE = re.compile(r"(\.\./|etc/passwd|/\.env|/\.git|wp-config|db\.sql|backup\.zip|/private/|/secrets)", re.I)
+HONEYPOT_RE = re.compile(r"(/wp-admin|/wp-login|/xmlrpc\.php|/phpmyadmin|/config\.php|/admin/dump|/shell\.php)", re.I)
 SCANNER_RE = re.compile(r"(sqlmap|nikto|nmap|hydra|masscan|dirbuster|gobuster)", re.I)
+BOT_UA_RE = re.compile(r"(curl|wget|python-requests|python-urllib|scrapy|httpclient|puppeteer|playwright|selenium|headless)", re.I)
 
 
 def build_flow_row(data: dict) -> tuple[pd.DataFrame, dict]:
@@ -192,6 +194,10 @@ def predict():
         threat_score = max(threat_score, 99)
         label = "Privacy Breach / Secret Theft"
         rule_id = "XGB+PRIV-01"
+    elif HONEYPOT_RE.search(combined):
+        threat_score = max(threat_score, 97)
+        label = "Honeypot / CMS Exploit Probe"
+        rule_id = "XGB+HONEYPOT-WP"
     elif SCANNER_RE.search(ua):
         threat_score = max(threat_score, 94)
         label = "Automated Recon Scanner"
@@ -210,6 +216,10 @@ def predict():
         threat_score = max(42, min(72, threat_score if threat_score >= 25 else 52))
         label = "Suspicious Auth Activity"
         rule_id = "XGB+CHALLENGE-02"
+    elif BOT_UA_RE.search(ua):
+        threat_score = max(45, min(70, threat_score if threat_score >= 25 else 48))
+        label = "Automated Bot / Scraper"
+        rule_id = "XGB+BOT-CHECK"
     elif label == "Benign":
         threat_score = min(threat_score, 15)
         label = "Valid Visitor"

@@ -18,7 +18,7 @@ export default function FirewallPage({ feed, onTriggerAutoBlock }) {
       <div className="page-header-row">
         <div>
           <h1 className="page-title">Firewall &amp; Auto-Remediation</h1>
-          <p className="page-subtitle">3D Packet Inspection Layers, Edge WAF Rules &amp; Live API Blocks</p>
+          <p className="page-subtitle">3D Packet Inspection Layers, Edge WAF Rules &amp; Live MySQL Blocks</p>
         </div>
         <button type="button" className="btn-3d" onClick={onTriggerAutoBlock}>
           <Plus size={15} /> Test Firewall API Block
@@ -27,9 +27,11 @@ export default function FirewallPage({ feed, onTriggerAutoBlock }) {
 
       <div className="subpage-hero-grid">
         <Card3D title="3D Edge Firewall Inspection Planes">
-          <Scene3DWidget mode="firewall" height={240} />
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-secondary)', marginTop: 8 }}>
-            <span>Layer 7 WAF • SYN Shield • n8n IPSet Sync</span>
+          <div className="scene-3d-canvas" style={{ flex: 1, minHeight: 230 }}>
+            <Scene3DWidget mode="firewall" height="100%" />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-secondary)', marginTop: 10 }}>
+            <span>Tiered Defense: &lt;20 Allow • 20–80 Challenge • &gt;80 Auto-Block</span>
             <span style={{ color: '#34d399', fontFamily: 'var(--font-mono)' }}>3 GATES ACTIVE</span>
           </div>
         </Card3D>

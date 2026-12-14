@@ -6,10 +6,10 @@ import { NginxVolumeChart, ThreatActivityTimeline } from '../components/ThreatCh
 
 export default function TrafficPage({ targetDomain }) {
   const endpoints = [
-    { path: '/login', rps: '420 req/s', status2xx: '64%', status4xx: '36%', latency: '28 ms' },
-    { path: '/api/v1/orders', rps: '390 req/s', status2xx: '91%', status4xx: '9%', latency: '41 ms' },
-    { path: '/dev', rps: '142 req/s', status2xx: '12%', status4xx: '88%', latency: '14 ms' },
-    { path: '/assets/bundle.js', rps: '288 req/s', status2xx: '99%', status4xx: '1%', latency: '9 ms' },
+    { path: '/api/login', rps: '420 req/s', status2xx: '64%', status4xx: '36%', latency: '28 ms' },
+    { path: '/api/bookings', rps: '390 req/s', status2xx: '91%', status4xx: '9%', latency: '41 ms' },
+    { path: '/wp-admin', rps: '142 req/s', status2xx: '0%', status4xx: '100%', latency: '11 ms' },
+    { path: '/api/destinations', rps: '288 req/s', status2xx: '99%', status4xx: '1%', latency: '9 ms' },
   ];
 
   return (
@@ -25,9 +25,11 @@ export default function TrafficPage({ targetDomain }) {
 
       <div className="subpage-hero-grid">
         <Card3D title="3D Real-Time Traffic Waveform">
-          <Scene3DWidget mode="traffic" height={240} />
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-secondary)', marginTop: 8 }}>
-            <span>Ingress Mesh: Nginx Reverse Proxy + Edge CDN</span>
+          <div className="scene-3d-canvas" style={{ flex: 1, minHeight: 240 }}>
+            <Scene3DWidget mode="traffic" height="100%" />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-secondary)', marginTop: 10 }}>
+            <span>Ingress Mesh: AeroTrail Travel App + Nginx Log Parser</span>
             <span style={{ color: '#22e6f5', fontFamily: 'var(--font-mono)' }}>1,240 REQ/MIN</span>
           </div>
         </Card3D>

@@ -22,12 +22,13 @@ export function ThreatActivityTimeline({ bars = TIMELINE_BARS, wave = TIMELINE_W
   })();
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div style={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 14 }}>
       {/* Upper Histogram Bars */}
-      <div style={{ position: 'relative' }}>
+      <div style={{ position: 'relative', flex: 1.15, display: 'flex', flexDirection: 'column', minHeight: 110 }}>
         <div
           style={{
-            height: 76,
+            flex: 1,
+            minHeight: 86,
             display: 'flex',
             alignItems: 'flex-end',
             gap: 3,
@@ -78,8 +79,8 @@ export function ThreatActivityTimeline({ bars = TIMELINE_BARS, wave = TIMELINE_W
       </div>
 
       {/* Lower Spline Area Chart */}
-      <div>
-        <svg viewBox="0 0 240 60" style={{ width: '100%', height: 64, overflow: 'visible' }}>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 92 }}>
+        <svg viewBox="0 0 240 60" preserveAspectRatio="none" style={{ width: '100%', flex: 1, minHeight: 72, overflow: 'visible' }}>
           <defs>
             <linearGradient id="waveFill" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#22e6f5" stopOpacity="0.55" />
@@ -124,8 +125,8 @@ export function ActiveThreatGauge({ count = 983 }) {
   const dashOffset = circumference * (1 - pct);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: 4 }}>
-      <svg viewBox="0 0 180 105" style={{ width: 205, height: 112 }}>
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', paddingTop: 4 }}>
+      <svg viewBox="0 0 180 105" style={{ width: '100%', maxWidth: 230, height: 'auto', minHeight: 112 }}>
         <defs>
           <linearGradient id="gaugeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
             <stop offset="0%" stopColor="#18c9c2" />
@@ -183,7 +184,7 @@ export function ActiveThreatGauge({ count = 983 }) {
           {count}
         </text>
         <text x="90" y="94" textAnchor="middle" fill="#8aaab3" fontSize="9.5">
-          Active Threat Sources
+          Unique Threat IPs
         </text>
       </svg>
     </div>
@@ -196,7 +197,7 @@ export function NginxVolumeChart({ events = '983,431', bars = NGINX_BARS }) {
   const formattedEvents = typeof events === 'number' ? events.toLocaleString() : events;
 
   return (
-    <div>
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginBottom: 8 }}>
         <span
           style={{
@@ -211,13 +212,13 @@ export function NginxVolumeChart({ events = '983,431', bars = NGINX_BARS }) {
         <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>Events</span>
       </div>
 
-      <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+      <div style={{ flex: 1, display: 'flex', gap: 8, alignItems: 'stretch', minHeight: 92 }}>
         <div
           style={{
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
-            height: 76,
+            paddingBottom: 18,
             fontSize: 9.5,
             color: 'var(--text-muted)',
             fontFamily: 'var(--font-mono)',
@@ -228,10 +229,11 @@ export function NginxVolumeChart({ events = '983,431', bars = NGINX_BARS }) {
           <span>0</span>
         </div>
 
-        <div style={{ flex: 1, position: 'relative' }}>
+        <div style={{ flex: 1, position: 'relative', display: 'flex', flexDirection: 'column' }}>
           <div
             style={{
-              height: 76,
+              flex: 1,
+              minHeight: 76,
               display: 'flex',
               alignItems: 'flex-end',
               gap: 3,

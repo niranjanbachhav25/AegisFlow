@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { X, ShieldCheck, ShieldAlert } from 'lucide-react';
-import Background3D from './components/Background3D';
 import Topbar from './components/Topbar';
 import Sidebar from './components/Sidebar';
+import Background3D from './components/Background3D';
 import AegisLogo from './components/AegisLogo';
 import { INITIAL_FEED, ML_CONFIDENCE, NGINX_BARS, TIMELINE_BARS, TIMELINE_WAVE } from './data/socData';
 import { getStoredAdminToken, setStoredAdminToken, socApi } from './api/socApi';
@@ -20,15 +20,15 @@ import AdminPage from './pages/AdminPage';
 import SettingsPage from './pages/SettingsPage';
 
 const SIMULATED_EVENTS = [
-  { host: 'auth-edge.io', path: '/oauth', ip: '193.32.162.89', type: 'Brute Force', country: 'PL', rule: 'WAF-AUTH-09' },
-  { host: 'api-service.net', path: '/v2/pay', ip: '77.91.68.144', type: 'DDoS', country: 'RO', rule: 'RL-SYN-402' },
-  { host: 'mywebsite.com', path: '/admin', ip: '185.156.73.54', type: 'Port Scan', country: 'DE', rule: 'IDS-SCAN-14' },
-  { host: 'portal.aegisflow.io', path: '/wp-login', ip: '45.95.147.22', type: 'Brute Force', country: 'NL', rule: 'WAF-AUTH-09' },
+  { host: 'aerotrail-travel.com', path: '/api/login', ip: '193.32.162.89', type: 'Brute Force', country: 'PL', rule: 'WAF-AUTH-09' },
+  { host: 'aerotrail-travel.com', path: '/api/bookings', ip: '77.91.68.144', type: 'DDoS', country: 'RO', rule: 'RL-SYN-402' },
+  { host: 'aerotrail-travel.com', path: '/wp-admin', ip: '185.156.73.54', type: 'Honeypot Probe', country: 'DE', rule: 'TRAP-WP-01' },
+  { host: 'aerotrail-travel.com', path: '/api/destinations', ip: '45.95.147.22', type: 'SQL Injection', country: 'NL', rule: 'SQLI-01' },
 ];
 
 export default function App() {
   const [activePage, setActivePage] = useState('dashboard');
-  const [targetDomain, setTargetDomain] = useState('mywebsite.com');
+  const [targetDomain, setTargetDomain] = useState('aerotrail-travel.com');
   const [searchQuery, setSearchQuery] = useState('');
   const [feed, setFeed] = useState(INITIAL_FEED);
   const [dbOnline, setDbOnline] = useState(false);
@@ -55,6 +55,7 @@ export default function App() {
   const [liveAlertBanner, setLiveAlertBanner] = useState(null);
   const [inspectedItem, setInspectedItem] = useState(null);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const raiseLiveAlert = useCallback((alertObj) => {
     setLiveAlertBanner(alertObj);
@@ -140,7 +141,7 @@ export default function App() {
     }
     // Local fallback if backend is stopped
     if (username === 'admin' && password === 'Admin@123') {
-      const fallbackAdmin = { id: 1, username: 'admin', name: 'Alex Vance', role: 'Chief SOC Admin' };
+      const fallbackAdmin = { id: 1, username: 'admin', name: 'Niranjan Bachhav', role: 'Lead SOC Admin' };
       setAdminUser(fallbackAdmin);
       return fallbackAdmin;
     }
@@ -180,7 +181,7 @@ export default function App() {
     const localItem = {
       id: `rem-${Date.now()}`,
       time: timeStr,
-      host: payload.host || 'mywebsite.com',
+      host: payload.host || 'aerotrail-travel.com',
       path: payload.path || '',
       ip: payload.ip,
       type: payload.type || 'Manual Block',
@@ -312,7 +313,6 @@ export default function App() {
   return (
     <div className="aegis-viewport">
       <Background3D />
-
       <div className="aegis-brand-watermark">
         <AegisLogo size={18} />
         <span>AegisFlow</span>
@@ -322,7 +322,11 @@ export default function App() {
         <Topbar
           targetDomain={targetDomain}
           adminUser={adminUser}
-          onNavigate={setActivePage}
+          onNavigate={(page) => {
+            setActivePage(page);
+            setMobileMenuOpen(false);
+          }}
+          onToggleMobileMenu={() => setMobileMenuOpen((v) => !v)}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           unreadAlerts={unreadAlerts}
@@ -333,7 +337,12 @@ export default function App() {
         />
 
         <div className="aegis-body">
-          <Sidebar activePage={activePage} onSelectPage={setActivePage} />
+          <Sidebar
+            activePage={activePage}
+            onSelectPage={setActivePage}
+            mobileOpen={mobileMenuOpen}
+            onCloseMobile={() => setMobileMenuOpen(false)}
+          />
           <main className="aegis-main" key={activePage}>
             {liveAlertBanner && (
               <div

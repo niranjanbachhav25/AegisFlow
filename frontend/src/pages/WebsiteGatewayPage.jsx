@@ -418,10 +418,12 @@ export default function WebsiteGatewayPage({
               ))}
             </div>
           ) : !gateResult ? (
-            <div>
-              <Scene3DWidget mode="firewall" height={185} />
-              <div style={{ textAlign: 'center', fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 8 }}>
-                Test Safe, Suspicious, or Malicious traffic — or switch to <strong>Nginx Log Parser</strong> to ingest raw server logs.
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+              <div className="scene-3d-canvas" style={{ flex: 1, minHeight: 200 }}>
+                <Scene3DWidget mode="firewall" height="100%" />
+              </div>
+              <div style={{ textAlign: 'center', fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 10 }}>
+                Test Safe, Suspicious, or Malicious traffic — or inspect live requests from <strong>AeroTrail</strong> &amp; <strong>Nginx</strong>.
               </div>
             </div>
           ) : gateResult.allowed ? (
@@ -536,7 +538,7 @@ export default function WebsiteGatewayPage({
       {/* Bottom Split */}
       <div className="subpage-split-2">
         <Card3D
-          title="Tracked Website Access Logs (SQLite)"
+          title="Tracked Website Access Logs (MySQL)"
           disableTilt
           headerRight={
             <div style={{ display: 'flex', gap: 5 }}>
@@ -559,7 +561,7 @@ export default function WebsiteGatewayPage({
             </div>
           }
         >
-          <div style={{ maxHeight: 300, overflowY: 'auto' }}>
+          <div style={{ maxHeight: 340, overflowY: 'auto' }}>
             <table className="data-table">
               <thead>
                 <tr>
@@ -597,7 +599,7 @@ export default function WebsiteGatewayPage({
         </Card3D>
 
         <Card3D title="Real-Time Privacy &amp; Intrusion Alerts" disableTilt>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 300, overflowY: 'auto' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 340, overflowY: 'auto' }}>
             {alerts.map((al) => (
               <div
                 key={al.id}

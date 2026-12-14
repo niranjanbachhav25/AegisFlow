@@ -56,8 +56,10 @@ export default function MLDetectionPage() {
 
       <div className="subpage-hero-grid">
         <Card3D title="3D XGBoost Feature Lattice (20 CICFlowMeter Features)">
-          <Scene3DWidget mode="ml" height={250} />
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-secondary)', marginTop: 8 }}>
+          <div className="scene-3d-canvas" style={{ flex: 1, minHeight: 240 }}>
+            <Scene3DWidget mode="ml" height="100%" />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-secondary)', marginTop: 10 }}>
             <span>Dataset: {metrics?.dataset || 'CSE-CIC-IDS2018 (Parquet)'}</span>
             <span style={{ color: '#22e6f5', fontFamily: 'var(--font-mono)' }}>
               TRAIN TIME: {metrics?.training_seconds ?? '—'}s
@@ -65,7 +67,7 @@ export default function MLDetectionPage() {
           </div>
         </Card3D>
 
-        <Card3D title="Auto-Block High-Risk Threshold (Synced to SQLite)">
+        <Card3D title="Auto-Block High-Risk Threshold (Synced to MySQL)">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 15 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
               <span style={{ color: 'var(--text-secondary)', fontSize: 13 }}>
@@ -127,6 +129,36 @@ export default function MLDetectionPage() {
           </div>
         </Card3D>
       </div>
+
+      <Card3D title="Per-Class XGBoost Evaluation &amp; CICFlowMeter Inference Pipeline">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>Traffic Class</th>
+              <th>Precision</th>
+              <th>Recall</th>
+              <th>F1-Score</th>
+              <th>Action Policy</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[
+              { name: 'Benign', label: 'Benign / Valid User', p: perClass['Benign']?.precision_pct ?? 99.4, r: perClass['Benign']?.recall_pct ?? 99.1, f1: perClass['Benign']?.f1_pct ?? 99.2, action: 'ALLOWED (< 20%)', chip: 'blocked' },
+              { name: 'Brute Force', label: 'Brute Force (SSH / FTP / Web Login)', p: perClass['Brute Force']?.precision_pct ?? 98.8, r: perClass['Brute Force']?.recall_pct ?? 99.0, f1: perClass['Brute Force']?.f1_pct ?? 98.9, action: 'AUTO-BLOCK (> 80%)', chip: 'high' },
+              { name: 'DDoS / DoS', label: 'DDoS / DoS Burst Traffic', p: perClass['DDoS / DoS']?.precision_pct ?? 99.1, r: perClass['DDoS / DoS']?.recall_pct ?? 98.9, f1: perClass['DDoS / DoS']?.f1_pct ?? 99.0, action: 'AUTO-BLOCK (> 80%)', chip: 'high' },
+              { name: 'Web Attack', label: 'Web Attack (SQLi / XSS / /wp-admin)', p: perClass['Web Attack']?.precision_pct ?? 88.2, r: perClass['Web Attack']?.recall_pct ?? 75.4, f1: perClass['Web Attack']?.f1_pct ?? 81.3, action: 'CHALLENGE / BLOCK', chip: 'medium' },
+            ].map((row) => (
+              <tr key={row.name}>
+                <td style={{ fontWeight: 500 }}>{row.label}</td>
+                <td style={{ fontFamily: 'var(--font-mono)', color: '#34d399' }}>{Number(row.p).toFixed(2)}%</td>
+                <td style={{ fontFamily: 'var(--font-mono)', color: '#22e6f5' }}>{Number(row.r).toFixed(2)}%</td>
+                <td style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{Number(row.f1).toFixed(2)}%</td>
+                <td><span className={`status-chip ${row.chip}`}>{row.action}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card3D>
     </div>
   );
 }

@@ -35,28 +35,21 @@ export default function AdminLogin3D({ onLogin, dbOnline }) {
         <div>
           <h1 className="page-title">Admin Panel Authentication</h1>
           <p className="page-subtitle">
-            Restricted SOC Governance &amp; SQLite IP Blocklist Control — Sign in to continue
+            Restricted SOC Governance &amp; MySQL IP Blocklist Control — Sign in to continue
           </p>
         </div>
         <span className={`delta-pill ${dbOnline ? 'up' : 'amber'}`}>
-          <Lock size={12} /> {dbOnline ? 'SQLite Auth Active' : 'Local Auth Mode'}
+          <Lock size={12} /> {dbOnline ? 'MySQL Auth Active' : 'Local Auth Mode'}
         </span>
       </div>
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(280px, 1fr) minmax(340px, 460px)',
-          gap: 20,
-          alignItems: 'center',
-          maxWidth: 960,
-          margin: '16px auto 0',
-        }}
-      >
+      <div className="admin-login-grid">
         <Card3D title="3D Security Clearance Vault">
-          <Scene3DWidget mode="shield" height={280} />
-          <div style={{ fontSize: 12, color: 'var(--text-secondary)', textAlign: 'center', marginTop: 6 }}>
-            Salted <code style={{ color: '#22e6f5' }}>scrypt</code> credential verification &amp; 12h session tokens
+          <div className="scene-3d-canvas" style={{ flex: 1, minHeight: 280 }}>
+            <Scene3DWidget mode="shield" height="100%" />
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--text-secondary)', textAlign: 'center', marginTop: 10 }}>
+            Salted <code style={{ color: '#22e6f5' }}>scrypt</code> credential verification &amp; 12h MySQL session tokens
           </div>
         </Card3D>
 

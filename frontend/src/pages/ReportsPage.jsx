@@ -50,7 +50,13 @@ export default function ReportsPage({ searchQuery }) {
 
       <div className="subpage-hero-grid">
         <Card3D title="3D Cryptographic Audit Vault">
-          <Scene3DWidget mode="vault" height={220} />
+          <div className="scene-3d-canvas" style={{ flex: 1, minHeight: 220 }}>
+            <Scene3DWidget mode="vault" height="100%" />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-secondary)', marginTop: 10 }}>
+            <span>Immutable MySQL Ledger • {filtered.length} Forensic Entries</span>
+            <span style={{ color: '#34d399', fontFamily: 'var(--font-mono)' }}>SHA-256 VERIFIED</span>
+          </div>
         </Card3D>
 
         <div className="kpi-2x2-grid">

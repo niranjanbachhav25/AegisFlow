@@ -34,9 +34,11 @@ export default function AutomationPage({ onTriggerAutoBlock }) {
 
       <div className="subpage-hero-grid">
         <Card3D title="3D n8n Workflow Topology">
-          <Scene3DWidget mode="automation" height={230} />
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-secondary)', marginTop: 8 }}>
-            <span>Connected Nodes: Nginx → RF/XGBoost → n8n → Firewall API</span>
+          <div className="scene-3d-canvas" style={{ flex: 1, minHeight: 230 }}>
+            <Scene3DWidget mode="automation" height="100%" />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-secondary)', marginTop: 10 }}>
+            <span>Pipeline: Nginx / AeroTrail → XGBoost → n8n → MySQL Firewall</span>
             <span style={{ color: '#10b981', fontFamily: 'var(--font-mono)' }}>WEBHOOK READY</span>
           </div>
         </Card3D>

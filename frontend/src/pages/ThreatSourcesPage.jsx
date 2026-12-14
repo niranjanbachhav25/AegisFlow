@@ -28,7 +28,9 @@ export default function ThreatSourcesPage({ searchQuery, onInspectItem }) {
 
       <div className="subpage-hero-grid">
         <Card3D title="3D Global Origin Vector Map">
-          <Globe3D height={250} />
+          <div style={{ flex: 1, minHeight: 255 }}>
+            <Globe3D height="100%" />
+          </div>
         </Card3D>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -72,7 +74,7 @@ export default function ThreatSourcesPage({ searchQuery, onInspectItem }) {
                 onClick={() =>
                   onInspectItem({
                     ip: src.ip,
-                    host: 'mywebsite.com',
+                    host: 'aerotrail-travel.com',
                     path: '/',
                     type: src.vector,
                     status: src.status,

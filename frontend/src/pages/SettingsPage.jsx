@@ -31,7 +31,7 @@ export default function SettingsPage({ targetDomain, onUpdateTargetDomain }) {
 
   const handleSave = async (e) => {
     e.preventDefault();
-    const cleanDomain = domainInput.trim() || 'mywebsite.com';
+    const cleanDomain = domainInput.trim() || 'aerotrail-travel.com';
     onUpdateTargetDomain(cleanDomain);
     try {
       await socApi.updateSettings({
@@ -61,7 +61,7 @@ export default function SettingsPage({ targetDomain, onUpdateTargetDomain }) {
       </div>
 
       <div className="subpage-hero-grid">
-        <Card3D title="Protection Limits &amp; SOAR Connectors (Saved in SQLite)" disableTilt>
+        <Card3D title="Protection Limits &amp; SOAR Connectors (Saved in MySQL)" disableTilt>
           <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12.5 }}>
               <span style={{ color: 'var(--text-secondary)' }}>Primary Protected Domain</span>
@@ -145,27 +145,29 @@ export default function SettingsPage({ targetDomain, onUpdateTargetDomain }) {
               />
             </label>
 
-            <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={autoBlockEnabled}
-                onChange={(e) => setAutoBlockEnabled(e.target.checked)}
-                style={{ accentColor: '#22e6f5', width: 16, height: 16 }}
-              />
-              <span>Block on High Risk (&gt; {highRiskLimit}%) automatically via SQLite Firewall</span>
-            </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={autoBlockEnabled}
+                  onChange={(e) => setAutoBlockEnabled(e.target.checked)}
+                  style={{ accentColor: '#22e6f5', width: 16, height: 16 }}
+                />
+                <span>Block on High Risk (&gt; {highRiskLimit}%) automatically via MySQL Firewall</span>
+              </label>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 4 }}>
-              <button type="submit" className="btn-3d">
-                {saved ? <Check size={15} /> : <Save size={15} />}
-                {saved ? 'Saved to SQLite' : 'Save Protection Settings'}
-              </button>
-            </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 4 }}>
+                <button type="submit" className="btn-3d">
+                  {saved ? <Check size={15} /> : <Save size={15} />}
+                  {saved ? 'Saved to MySQL' : 'Save Protection Settings'}
+                </button>
+              </div>
           </form>
         </Card3D>
 
         <Card3D title="3D Security Core &amp; Project Attribution">
-          <Scene3DWidget mode="shield" height={200} />
+          <div className="scene-3d-canvas" style={{ flex: 1, minHeight: 220 }}>
+            <Scene3DWidget mode="shield" height="100%" />
+          </div>
           <div className="ml-mini-tile" style={{ marginTop: 10, fontSize: 12, lineHeight: 1.55 }}>
             <div style={{ color: '#22e6f5', fontWeight: 600 }}>AegisFlow • Group No. 9 (2026–27)</div>
             <div style={{ color: 'var(--text-secondary)' }}>
@@ -174,6 +176,33 @@ export default function SettingsPage({ targetDomain, onUpdateTargetDomain }) {
             <div style={{ color: 'var(--text-muted)', fontSize: 11.5, marginTop: 4 }}>
               Team: Niranjan Bachhav (347) • Darshan Ahire (352) • Nishant Desale (310) • Laxman Khairnar (323)
             </div>
+          </div>
+        </Card3D>
+      </div>
+
+      <div className="subpage-cards-4">
+        <Card3D title="MySQL Database">
+          <div className="kpi-footer">
+            <span className="kpi-value" style={{ fontSize: 17 }}>127.0.0.1:3306</span>
+            <span className="delta-pill up">aegisflow</span>
+          </div>
+        </Card3D>
+        <Card3D title="Node SOC Backend">
+          <div className="kpi-footer">
+            <span className="kpi-value" style={{ fontSize: 17 }}>Port 4000</span>
+            <span className="delta-pill cyan">REST API</span>
+          </div>
+        </Card3D>
+        <Card3D title="XGBoost ML Engine">
+          <div className="kpi-footer">
+            <span className="kpi-value" style={{ fontSize: 17 }}>Port 5000</span>
+            <span className="delta-pill up">model.pkl</span>
+          </div>
+        </Card3D>
+        <Card3D title="AeroTrail Travel App">
+          <div className="kpi-footer">
+            <span className="kpi-value" style={{ fontSize: 17 }}>Port 3000</span>
+            <span className="delta-pill amber">Monitored</span>
           </div>
         </Card3D>
       </div>

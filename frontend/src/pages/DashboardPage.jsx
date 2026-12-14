@@ -64,37 +64,37 @@ export default function DashboardPage({
       <div className="page-header-row">
         <div>
           <h1 className="page-title">Security Operations Center</h1>
-          <p className="page-subtitle">Automated Threat Intelligence &amp; Auto-Remediation</p>
+          <p className="page-subtitle">Automated Threat Intelligence &amp; Auto-Remediation Pipeline</p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <button
             type="button"
             className={`btn-3d ${liveStreamEnabled ? '' : 'ghost'}`}
             onClick={onToggleLiveStream}
-            title="Toggle 1-second live telemetry stream"
+            title="Toggle 1-second live telemetry sync"
           >
             <Radio
               size={14}
               color={liveStreamEnabled ? '#34d399' : '#8aaab3'}
               style={{ animation: liveStreamEnabled ? 'pulseGlow 1.4s infinite' : 'none' }}
             />
-            {liveStreamEnabled ? 'Live 1s Stream: ON' : 'Live Stream: PAUSED'}
+            {liveStreamEnabled ? 'Live Sync: ON' : 'Live Sync: PAUSED'}
           </button>
           <a
-            href="http://localhost:3000/"
+            href="http://localhost:8888/"
             target="_blank"
             rel="noreferrer"
             className="btn-3d ghost"
             style={{ textDecoration: 'none' }}
           >
-            Open Dummy Website (:3000)
+            Open AeroTrail (:8888)
           </a>
           <button
             type="button"
             className="btn-3d"
             onClick={() => onNavigate('gateway')}
           >
-            Test Visitor / Hacker Gate
+            Live Monitor &amp; Logs
           </button>
         </div>
       </div>
@@ -151,7 +151,7 @@ export default function DashboardPage({
         {/* CENTER COLUMN: 3D Globe + n8n Bar + Remediation Feed */}
         <div className="soc-col-center">
           <div className="globe-stage-card">
-            <Globe3D height={340} activeThreatPulse={pulseKey} />
+            <Globe3D height="100%" activeThreatPulse={pulseKey} />
           </div>
 
           <div className="n8n-command-bar">
@@ -227,13 +227,13 @@ export default function DashboardPage({
           </div>
 
           <Card3D
-            title="Live Firewall Remediation Feed"
+            title="Live Intrusion &amp; Block Feed"
             onExpand={() => onNavigate('firewall')}
           >
             <div className="feed-header-row">
               <span>TIME</span>
-              <span>ATTACKER IP</span>
-              <span>ATTACK TYPE</span>
+              <span>TARGET / SOURCE IP</span>
+              <span>THREAT</span>
               <span style={{ textAlign: 'right' }}>STATUS</span>
             </div>
 
@@ -251,11 +251,18 @@ export default function DashboardPage({
                   </div>
 
                   <div className="feed-target">
-                    {row.host}
-                    {row.path && <span className="path">{row.path}</span>}
+                    <div>
+                      {row.host}
+                      {row.path && <span className="path">{row.path}</span>}
+                    </div>
+                    <div style={{ fontSize: 10.5, fontFamily: 'var(--font-mono)', color: 'var(--cyan)', opacity: 0.85 }}>
+                      {row.ip}
+                    </div>
                   </div>
 
-                  <div style={{ color: 'var(--text-secondary)', fontSize: 12 }}>{row.type}</div>
+                  <div style={{ color: 'var(--text-secondary)', fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {row.type}
+                  </div>
 
                   <div style={{ textAlign: 'right' }}>
                     <span className="status-chip blocked">{row.status}</span>
@@ -269,14 +276,14 @@ export default function DashboardPage({
         {/* RIGHT COLUMN */}
         <div className="soc-col-right">
           <Card3D
-            title="Active Threat Sources"
+            title="Unique Threat IPs"
             onExpand={() => onNavigate('sources')}
           >
             <ActiveThreatGauge count={kpis.activeThreatSources} />
           </Card3D>
 
           <Card3D
-            title="Nginx Traffic Volume"
+            title="Monitored Requests"
             onExpand={() => onNavigate('traffic')}
           >
             <NginxVolumeChart events={kpis.nginxEvents} bars={charts.nginxBars} />
@@ -286,88 +293,92 @@ export default function DashboardPage({
             title="ML Threat Detection"
             onExpand={() => onNavigate('ml')}
           >
-            <div className="ml-tiles-grid">
-              <div className="ml-mini-tile">
-                <div className="ml-mini-top">
-                  <span>High Risk</span>
-                  <span className="status-chip high" style={{ padding: '1px 6px', fontSize: 10 }}>
-                    High
-                  </span>
-                </div>
-                <div className="ml-mini-val">{mlTiles.highRisk}</div>
-              </div>
-
-              <div className="ml-mini-tile">
-                <div className="ml-mini-top">
-                  <span>Medium</span>
-                  <span className="status-chip medium" style={{ padding: '1px 6px', fontSize: 10 }}>
-                    Advisory
-                  </span>
-                </div>
-                <div className="ml-mini-val">{mlTiles.medium}</div>
-              </div>
-
-              <div className="ml-mini-tile">
-                <div className="ml-mini-top">
-                  <span>Low</span>
-                  <span className="status-chip low" style={{ padding: '1px 6px', fontSize: 10 }}>
-                    Low
-                  </span>
-                </div>
-                <div className="ml-mini-val">{mlTiles.low.toLocaleString()}</div>
-              </div>
-
-              <div className="ml-mini-tile">
-                <div className="ml-mini-top">
-                  <span>Blocked</span>
-                  <span className="status-chip blocked" style={{ padding: '1px 6px', fontSize: 10 }}>
-                    Blocked
-                  </span>
-                </div>
-                <div className="ml-mini-val">{mlTiles.blocked}</div>
-              </div>
-            </div>
-
-            <div style={{ fontSize: 12.5, fontWeight: 600, color: '#d7edf2', marginBottom: 8 }}>
-              ML Model Confidence
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {mlConfidence.map((item) => {
-                const Icon = CONF_ICONS[item.icon] || Activity;
-                return (
-                  <div key={item.name} className="conf-row">
-                    <div className="conf-icon-box">
-                      <Icon size={14} color={item.color} />
-                    </div>
-                    <div style={{ flex: 1 }}>
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          fontSize: 12,
-                          color: 'var(--text-primary)',
-                        }}
-                      >
-                        <span>{item.name}</span>
-                        <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
-                          {item.value}%
-                        </span>
-                      </div>
-                      <div className="conf-bar-track">
-                        <div
-                          className="conf-bar-fill"
-                          style={{
-                            width: `${item.value}%`,
-                            backgroundColor: item.color,
-                            color: item.color,
-                          }}
-                        />
-                      </div>
-                    </div>
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 10 }}>
+              <div className="ml-tiles-grid" style={{ flex: 1, marginBottom: 0 }}>
+                <div className="ml-mini-tile" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                  <div className="ml-mini-top">
+                    <span>High Risk</span>
+                    <span className="status-chip high" style={{ padding: '1px 6px', fontSize: 10 }}>
+                      High
+                    </span>
                   </div>
-                );
-              })}
+                  <div className="ml-mini-val">{mlTiles.highRisk}</div>
+                </div>
+
+                <div className="ml-mini-tile" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                  <div className="ml-mini-top">
+                    <span>Medium</span>
+                    <span className="status-chip medium" style={{ padding: '1px 6px', fontSize: 10 }}>
+                      Advisory
+                    </span>
+                  </div>
+                  <div className="ml-mini-val">{mlTiles.medium}</div>
+                </div>
+
+                <div className="ml-mini-tile" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                  <div className="ml-mini-top">
+                    <span>Low</span>
+                    <span className="status-chip low" style={{ padding: '1px 6px', fontSize: 10 }}>
+                      Low
+                    </span>
+                  </div>
+                  <div className="ml-mini-val">{mlTiles.low.toLocaleString()}</div>
+                </div>
+
+                <div className="ml-mini-tile" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                  <div className="ml-mini-top">
+                    <span>Blocked</span>
+                    <span className="status-chip blocked" style={{ padding: '1px 6px', fontSize: 10 }}>
+                      Blocked
+                    </span>
+                  </div>
+                  <div className="ml-mini-val">{mlTiles.blocked}</div>
+                </div>
+              </div>
+
+              <div>
+                <div style={{ fontSize: 12.5, fontWeight: 600, color: '#d7edf2', marginBottom: 6 }}>
+                  ML Model Confidence
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {mlConfidence.map((item) => {
+                    const Icon = CONF_ICONS[item.icon] || Activity;
+                    return (
+                      <div key={item.name} className="conf-row">
+                        <div className="conf-icon-box">
+                          <Icon size={14} color={item.color} />
+                        </div>
+                        <div style={{ flex: 1 }}>
+                          <div
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              fontSize: 12,
+                              color: 'var(--text-primary)',
+                            }}
+                          >
+                            <span>{item.name}</span>
+                            <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
+                              {item.value}%
+                            </span>
+                          </div>
+                          <div className="conf-bar-track">
+                            <div
+                              className="conf-bar-fill"
+                              style={{
+                                width: `${item.value}%`,
+                                backgroundColor: item.color,
+                                color: item.color,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </Card3D>
         </div>

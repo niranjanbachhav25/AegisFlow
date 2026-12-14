@@ -37,7 +37,7 @@ export default function AdminPage({
 }) {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [ipInput, setIpInput] = useState('');
-  const [hostInput, setHostInput] = useState('mywebsite.com');
+  const [hostInput, setHostInput] = useState('aerotrail-travel.com');
   const [attackType, setAttackType] = useState('Brute Force');
   const [ruleInput, setRuleInput] = useState('ADMIN-WAF-01');
   const [notesInput, setNotesInput] = useState('');
@@ -128,7 +128,7 @@ export default function AdminPage({
     try {
       await onBlockIp({
         ip: ipInput.trim(),
-        host: hostInput.trim() || 'mywebsite.com',
+        host: hostInput.trim() || 'aerotrail-travel.com',
         type: attackType,
         rule: ruleInput.trim() || 'ADMIN-WAF-01',
         notes: notesInput.trim(),
@@ -236,7 +236,7 @@ export default function AdminPage({
             </span>
           </div>
           <p className="page-subtitle">
-            Persistent SQLite Storage for Blocked IPs, Trusted Whitelist &amp; SOC Governance
+            Persistent MySQL 8.0 Storage (`aegisflow`) for Blocked IPs, Trusted Whitelist &amp; SOC Governance
           </p>
         </div>
 
@@ -249,7 +249,7 @@ export default function AdminPage({
           )}
           <span className={`delta-pill ${dbOnline ? 'up' : 'amber'}`}>
             <Database size={12} />
-            {dbOnline ? 'SQLite Connected' : 'Local Mode'}
+            {dbOnline ? 'MySQL Connected (aegisflow)' : 'Local Mode'}
           </span>
           <button
             type="button"
@@ -291,8 +291,10 @@ export default function AdminPage({
 
       {/* Top Row: 3D Governance Core + KPIs + Manual Block Form */}
       <div className="subpage-hero-grid">
-        <Card3D title="3D Admin Governance &amp; DB Core">
-          <Scene3DWidget mode="shield" height={210} />
+        <Card3D title="3D Admin Governance &amp; MySQL Core">
+          <div className="scene-3d-canvas" style={{ flex: 1, minHeight: 205 }}>
+            <Scene3DWidget mode="shield" height="100%" />
+          </div>
           <div className="kpi-2x2-grid" style={{ marginTop: 10 }}>
             <div className="ml-mini-tile">
               <div className="ml-mini-top"><span>Active Blocked IPs</span></div>
@@ -313,7 +315,7 @@ export default function AdminPage({
           </div>
         </Card3D>
 
-        <Card3D title="Manually Block IP Address (Persists to SQLite)" disableTilt>
+        <Card3D title="Manually Block IP Address (Persists to MySQL)" disableTilt>
           <form onSubmit={handleAddBlock} style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12 }}>
@@ -445,7 +447,7 @@ export default function AdminPage({
 
       {/* SQLite Blocked IPs Table */}
       <Card3D
-        title="SQLite Blocked IPs Registry"
+        title="MySQL Blocked IPs Registry"
         disableTilt
         style={{ marginBottom: 16 }}
         headerRight={
@@ -618,7 +620,7 @@ export default function AdminPage({
           </div>
         </Card3D>
 
-        <Card3D title="SQLite Admin &amp; Auto-Block Audit Ledger" disableTilt>
+        <Card3D title="MySQL Admin &amp; Auto-Block Audit Ledger" disableTilt>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 270, overflowY: 'auto' }}>
             {auditLogs.map((log) => (
               <div key={log.id} className="ml-mini-tile">

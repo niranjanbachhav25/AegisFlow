@@ -48,8 +48,10 @@ export default function ThreatsPage({ searchQuery }) {
 
       <div className="subpage-hero-grid">
         <Card3D title="3D Threat Vector Telemetry Core">
-          <Scene3DWidget mode="threats" height={240} />
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-secondary)', marginTop: 8 }}>
+          <div className="scene-3d-canvas" style={{ flex: 1, minHeight: 230 }}>
+            <Scene3DWidget mode="threats" height="100%" />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-secondary)', marginTop: 10 }}>
             <span>Active Vector Rings: DDoS / Brute Force / SQLi</span>
             <span style={{ color: '#22e6f5', fontFamily: 'var(--font-mono)' }}>LIVE TELEMETRY</span>
           </div>

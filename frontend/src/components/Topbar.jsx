@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bell, Lock, Search, UserCheck } from 'lucide-react';
+import { Bell, Lock, Menu, Search, UserCheck } from 'lucide-react';
 import AegisLogo from './AegisLogo';
 
 function getInitials(name) {
@@ -15,6 +15,7 @@ export default function Topbar({
   targetDomain,
   adminUser,
   onNavigate,
+  onToggleMobileMenu,
   searchQuery,
   onSearchChange,
   unreadAlerts,
@@ -25,9 +26,18 @@ export default function Topbar({
       <div className="topbar-left">
         <button
           type="button"
+          className="icon-action-btn mobile-menu-btn"
+          onClick={onToggleMobileMenu}
+          title="Open Navigation Menu"
+          aria-label="Open Navigation Menu"
+        >
+          <Menu size={17} />
+        </button>
+        <button
+          type="button"
           className="aegis-logo-btn"
           onClick={() => onNavigate('dashboard')}
-          title="Return to SOC Overview"
+          title="Return to SOC Command Center"
         >
           <AegisLogo size={26} />
           <span className="aegis-logo-title">AegisFlow SOC</span>
@@ -77,6 +87,18 @@ export default function Topbar({
           type="button"
           className="status-pill"
           onClick={() => onNavigate('admin')}
+          title="Open Admin Console & MySQL Database"
+        >
+          <span>
+            DB: <strong>MySQL</strong>
+          </span>
+          <span className="pulse-dot green" />
+        </button>
+
+        <button
+          type="button"
+          className="status-pill"
+          onClick={() => onNavigate('admin')}
           title={adminUser ? `Signed in as ${adminUser.name}` : 'Sign in to Admin Panel'}
         >
           {adminUser ? (
@@ -104,7 +126,7 @@ export default function Topbar({
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search by Name etc..."
+            placeholder="Search IP, host, attack..."
             aria-label="Search threats, IPs, or pages"
           />
           <Search size={14} className="search-icon" />

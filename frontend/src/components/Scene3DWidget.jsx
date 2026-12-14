@@ -12,8 +12,9 @@ export default function Scene3DWidget({ mode = 'shield', height = 250 }) {
     const el = containerRef.current;
     if (!el) return;
 
+    const fallbackHeight = typeof height === 'number' ? height : 240;
     const width = el.clientWidth || 440;
-    const h = el.clientHeight || height;
+    const h = el.clientHeight || fallbackHeight;
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(45, width / h, 0.1, 100);
@@ -173,6 +174,17 @@ export default function Scene3DWidget({ mode = 'shield', height = 250 }) {
     };
     el.addEventListener('pointermove', onMove);
 
+    const onResize = () => {
+      if (!el) return;
+      const w = el.clientWidth || 440;
+      const ch = el.clientHeight || fallbackHeight;
+      camera.aspect = w / ch;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, ch);
+    };
+    const ro = new ResizeObserver(onResize);
+    ro.observe(el);
+
     const clock = new THREE.Clock();
     let animId;
     const animate = () => {
@@ -189,6 +201,7 @@ export default function Scene3DWidget({ mode = 'shield', height = 250 }) {
     return () => {
       cancelAnimationFrame(animId);
       el.removeEventListener('pointermove', onMove);
+      ro.disconnect();
       renderer.dispose();
     };
   }, [mode, height]);
