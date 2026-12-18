@@ -3,105 +3,96 @@ import { Globe2 } from 'lucide-react';
 import Card3D from '../components/Card3D';
 import Globe3D from '../components/Globe3D';
 import { ActiveThreatGauge } from '../components/ThreatCharts';
-import { THREAT_SOURCES_DATA } from '../data/socData';
 
-export default function ThreatSourcesPage({ searchQuery, onInspectItem }) {
-  const filtered = THREAT_SOURCES_DATA.filter((s) => {
+export default function ThreatSourcesPage({ feed = [], liveAnalytics, searchQuery = '', onInspectItem }) {
+  const filtered = feed.filter((s) => {
     const q = searchQuery.toLowerCase().trim();
     return (
       !q ||
-      s.ip.includes(q) ||
-      s.country.toLowerCase().includes(q) ||
-      s.asn.toLowerCase().includes(q) ||
-      s.vector.toLowerCase().includes(q)
+      String(s.ip || '').includes(q) ||
+      String(s.country || '').toLowerCase().includes(q) ||
+      String(s.type || '').toLowerCase().includes(q) ||
+      String(s.rule || '').toLowerCase().includes(q)
     );
   });
+
+  const uniqueCount = liveAnalytics?.kpis?.activeThreatSources ?? feed.length;
 
   return (
     <div className="page-stage-3d">
       <div className="page-header-row">
         <div>
           <h1 className="page-title">Active Threat Sources</h1>
-          <p className="page-subtitle">Global 3D Attacker Geolocation, ASN Intelligence &amp; Reputation</p>
+          <p className="page-subtitle">Real MySQL Attacker IPs, Origin Arcs &amp; Blocklist Intelligence</p>
         </div>
       </div>
 
       <div className="subpage-hero-grid">
-        <Card3D title="3D Global Origin Vector Map">
+        <Card3D title="3D Global Origin Vector Map (Live MySQL)">
           <div style={{ flex: 1, minHeight: 255 }}>
-            <Globe3D height="100%" />
+            <Globe3D height="100%" blockedIps={feed} />
           </div>
         </Card3D>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <Card3D title="Active Threat Sources">
-            <ActiveThreatGauge count={983} />
+          <Card3D title="Unique Threat IPs">
+            <ActiveThreatGauge count={uniqueCount} />
           </Card3D>
           <div className="kpi-2x2-grid">
-            <Card3D title="Top Origin">
+            <Card3D title="Total Blocked">
               <div className="kpi-footer">
-                <span className="kpi-value" style={{ fontSize: 20 }}>EU / DE</span>
+                <span className="kpi-value" style={{ fontSize: 20 }}>
+                  {feed.filter((f) => f.status === 'BLOCKED').length}
+                </span>
                 <Globe2 size={18} color="#22e6f5" />
               </div>
             </Card3D>
-            <Card3D title="Tor / Proxy IPs">
+            <Card3D title="Latest IP">
               <div className="kpi-footer">
-                <span className="kpi-value" style={{ fontSize: 20 }}>318</span>
-                <span className="delta-pill amber">Tracked</span>
+                <span className="kpi-value" style={{ fontSize: 15, fontFamily: 'var(--font-mono)' }}>
+                  {feed[0]?.ip || 'None'}
+                </span>
+                <span className="delta-pill cyan">Live</span>
               </div>
             </Card3D>
           </div>
         </div>
       </div>
 
-      <Card3D title="Tracked Attacker IPs & ASNs" disableTilt>
+      <Card3D title="Tracked Attacker IPs (From MySQL)">
         <table className="data-table">
           <thead>
             <tr>
               <th>Attacker IP</th>
-              <th>Country</th>
-              <th>ASN</th>
+              <th>Target Path</th>
               <th>Vector</th>
-              <th>Hits</th>
-              <th>Risk Score</th>
+              <th>Rule</th>
+              <th>Confidence</th>
               <th>Status</th>
             </tr>
           </thead>
           <tbody>
             {filtered.map((src) => (
-              <tr
-                key={src.ip}
-                onClick={() =>
-                  onInspectItem({
-                    ip: src.ip,
-                    host: 'aerotrail-travel.com',
-                    path: '/',
-                    type: src.vector,
-                    status: src.status,
-                    time: 'Live',
-                    country: src.country,
-                    confidence: src.reputation,
-                    rule: src.asn,
-                  })
-                }
-              >
+              <tr key={src.id || src.ip} onClick={() => onInspectItem?.(src)}>
                 <td style={{ fontFamily: 'var(--font-mono)', color: '#22e6f5' }}>{src.ip}</td>
-                <td>{src.country}</td>
-                <td style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}>{src.asn}</td>
-                <td>{src.vector}</td>
-                <td style={{ fontFamily: 'var(--font-mono)' }}>{src.hits}</td>
-                <td style={{ fontFamily: 'var(--font-mono)', color: '#f59e0b' }}>{src.reputation}/100</td>
+                <td style={{ color: '#eab308' }}>{src.host}{src.path}</td>
+                <td>{src.type}</td>
+                <td style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}>{src.rule}</td>
+                <td style={{ fontFamily: 'var(--font-mono)', color: '#f59e0b' }}>{src.confidence}/100</td>
                 <td>
-                  <span
-                    className={`status-chip ${
-                      src.status === 'BLOCKED' ? 'blocked' : src.status === 'WATCHING' ? 'high' : 'medium'
-                    }`}
-                  >
+                  <span className={`status-chip ${src.status === 'BLOCKED' ? 'blocked' : 'medium'}`}>
                     {src.status}
                   </span>
                 </td>
               </tr>
             ))}
+            {filtered.length === 0 && (
+              <tr>
+                <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 20 }}>
+                  No attacker IPs recorded in MySQL yet.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </Card3D>

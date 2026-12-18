@@ -185,58 +185,17 @@ export async function initDb() {
     );
   }
 
-  const [[blockedCount]] = await pool.query('SELECT COUNT(*) AS count FROM blocked_ips');
-  if (blockedCount.count === 0) {
-    const seedBlocked = [
-      ['185.220.101.45', 'aerotrail-travel.com', '/api/login', 'Brute Force', 'DE', 96, 'WAF-AUTH-09', 'n8n-auto', 'BLOCKED', 'Credential stuffing burst detected by XGBoost', '12:34 AM'],
-      ['91.132.147.202', 'aerotrail-travel.com', '/api/bookings', 'DDoS', 'NL', 98, 'RL-SYN-402', 'n8n-auto', 'BLOCKED', 'HTTP/2 flood mitigation via Firewall API', '12:34 AM'],
-      ['45.146.164.110', 'aerotrail-travel.com', '/wp-admin', 'Honeypot Probe', 'RU', 97, 'TRAP-WP-01', 'n8n-auto', 'BLOCKED', 'Unauthorized CMS exploit probe on travel portal', '12:34 AM'],
-      ['103.75.201.18', 'aerotrail-travel.com', '/.env', 'Secret File Probe', 'SG', 99, 'PRIV-01', 'n8n-auto', 'BLOCKED', 'Automated directory & secret recon probe', '13:34 AM'],
-    ];
-    for (const row of seedBlocked) {
-      await pool.execute(
-        'INSERT INTO blocked_ips (ip, host, path, attack_type, country, confidence, rule_id, source, status, notes, blocked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        row
-      );
-    }
-  }
-
   const [[wlCount]] = await pool.query('SELECT COUNT(*) AS count FROM whitelist_ips');
   if (wlCount.count === 0) {
     const now = new Date().toISOString();
     await pool.execute('INSERT INTO whitelist_ips (ip, label, added_by, created_at) VALUES (?, ?, ?, ?)', ['10.0.0.1', 'Internal SOC Gateway', 'Niranjan Bachhav (admin)', now]);
     await pool.execute('INSERT INTO whitelist_ips (ip, label, added_by, created_at) VALUES (?, ?, ?, ?)', ['192.168.1.50', 'Admin Bastion Host', 'Niranjan Bachhav (admin)', now]);
-    await pool.execute('INSERT INTO whitelist_ips (ip, label, added_by, created_at) VALUES (?, ?, ?, ?)', ['172.64.0.0/13', 'Cloudflare Edge Range', 'Niranjan Bachhav (admin)', now]);
   }
 
   const [[auditCount]] = await pool.query('SELECT COUNT(*) AS count FROM admin_audit_logs');
   if (auditCount.count === 0) {
     const now = new Date().toISOString();
-    await pool.execute('INSERT INTO admin_audit_logs (actor, action, target, details, created_at) VALUES (?, ?, ?, ?, ?)', ['n8n-worker-01', 'AUTO_BLOCK', '185.220.101.45', 'Rule WAF-AUTH-09 (96% confidence)', now]);
-    await pool.execute('INSERT INTO admin_audit_logs (actor, action, target, details, created_at) VALUES (?, ?, ?, ?, ?)', ['n8n-worker-01', 'AUTO_BLOCK', '91.132.147.202', 'Rule RL-SYN-402 (98% confidence)', now]);
     await pool.execute('INSERT INTO admin_audit_logs (actor, action, target, details, created_at) VALUES (?, ?, ?, ?, ?)', ['Niranjan Bachhav', 'SYSTEM_INIT', 'MySQL (aegisflow)', 'Initialized MySQL 8.0 threat database', now]);
-  }
-
-  const [[logsCount]] = await pool.query('SELECT COUNT(*) AS count FROM website_logs');
-  if (logsCount.count === 0) {
-    const now = new Date().toISOString();
-    await pool.execute(
-      'INSERT INTO website_logs (ip, host, path, method, user_agent, payload, ml_score, threat_type, verdict, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      ['172.16.42.10', 'aerotrail-travel.com', '/home', 'GET', 'Mozilla/5.0 Chrome/131', '', 4, 'Valid Visitor', 'ALLOWED', now]
-    );
-    await pool.execute(
-      'INSERT INTO website_logs (ip, host, path, method, user_agent, payload, ml_score, threat_type, verdict, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      ['185.220.101.45', 'aerotrail-travel.com', '/api/login', 'POST', 'python-requests/2.31', "admin' OR 1=1 --", 96, 'Brute Force / SQLi', 'HACKER_BLOCKED', now]
-    );
-  }
-
-  const [[alertsCount]] = await pool.query('SELECT COUNT(*) AS count FROM security_alerts');
-  if (alertsCount.count === 0) {
-    const now = new Date().toISOString();
-    await pool.execute(
-      'INSERT INTO security_alerts (ip, host, path, severity, title, message, acknowledged, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      ['185.220.101.45', 'aerotrail-travel.com', '/api/login', 'High', 'Intrusion Attempt Auto-Blocked', 'Brute Force & SQLi probe from 185.220.101.45 on aerotrail-travel.com was stopped and IP auto-blocked.', 0, now]
-    );
   }
 
   const defaultSettings = {

@@ -51,17 +51,73 @@ function isLand(lat, lon) {
   return false;
 }
 
-const ATTACK_ARCS = [
-  { from: [50.1, 8.6], to: [37.7, -122.4], color: 0x22e6f5 }, // Frankfurt -> SF
-  { from: [52.3, 4.9], to: [40.7, -74.0], color: 0x34d399 },  // Amsterdam -> NYC
-  { from: [55.7, 37.6], to: [51.5, -0.1], color: 0xf59e0b },  // Moscow -> London
-  { from: [1.3, 103.8], to: [35.6, 139.6], color: 0x22e6f5 }, // Singapore -> Tokyo
-  { from: [-23.5, -46.6], to: [38.9, -77.0], color: 0x22e6f5 }, // Sao Paulo -> DC
-];
+const COUNTRY_META = {
+  IN: { name: 'India', coords: [20.59, 78.96] },
+  DE: { name: 'Germany', coords: [50.1, 8.6] },
+  NL: { name: 'Netherlands', coords: [52.3, 4.9] },
+  RU: { name: 'Russia', coords: [55.7, 37.6] },
+  US: { name: 'USA', coords: [37.7, -95.7] },
+  SG: { name: 'Singapore', coords: [1.3, 103.8] },
+  PL: { name: 'Poland', coords: [52.2, 21.0] },
+  RO: { name: 'Romania', coords: [44.4, 26.1] },
+};
 
-export default function Globe3D({ height = 370, activeThreatPulse = 0 }) {
+function resolveOrigin(item) {
+  const ip = String(item?.ip || '');
+  const code = String(item?.country || '').toUpperCase();
+  if (COUNTRY_META[code]) return COUNTRY_META[code];
+  if (
+    ip === '127.0.0.1' ||
+    ip === '::1' ||
+    ip.includes('127.0.0.1') ||
+    ip.startsWith('192.168.') ||
+    ip.startsWith('10.')
+  ) {
+    return { name: 'India (Local)', coords: [19.07, 72.87] };
+  }
+  if (ip.startsWith('185.') || ip.startsWith('194.')) return COUNTRY_META.DE;
+  if (ip.startsWith('193.')) return COUNTRY_META.PL;
+  if (ip.startsWith('45.95.') || ip.startsWith('91.')) return COUNTRY_META.NL;
+  if (ip.startsWith('45.146.') || ip.startsWith('77.')) return COUNTRY_META.RU;
+  if (ip.startsWith('103.')) return COUNTRY_META.SG;
+  if (ip.startsWith('198.51.') || ip.startsWith('172.')) return COUNTRY_META.US;
+  const fallbacks = [COUNTRY_META.DE, COUNTRY_META.NL, COUNTRY_META.RU, COUNTRY_META.US, COUNTRY_META.SG];
+  const firstOctet = Number(ip.split('.')[0]) || 0;
+  return fallbacks[firstOctet % fallbacks.length];
+}
+
+function ipToArc(item) {
+  const origin = resolveOrigin(item);
+  const ip = String(item?.ip || '');
+  const isLocal =
+    ip === '127.0.0.1' ||
+    ip === '::1' ||
+    ip.includes('127.0.0.1') ||
+    ip.startsWith('192.168.') ||
+    ip.startsWith('10.');
+  return {
+    from: origin.coords,
+    fromName: origin.name,
+    to: [20.59, 78.96],
+    toName: 'India (Server)',
+    color: isLocal ? 0xf59e0b : 0x22e6f5,
+  };
+}
+
+export default function Globe3D({ height = 370, activeThreatPulse = 0, blockedIps = [] }) {
   const mountRef = useRef(null);
+  const labelRefs = useRef([]);
   const [isHovered, setIsHovered] = useState(false);
+
+  const activeArcs = blockedIps.slice(0, 8).map(ipToArc);
+  const uniqueOrigins = Array.from(new Map(activeArcs.map((a) => [a.fromName, a])).values());
+  const markers = [
+    { name: 'India (Server)', coords: [20.59, 78.96], isTarget: true },
+    ...uniqueOrigins
+      .filter((a) => a.fromName !== 'India (Local)')
+      .map((a) => ({ name: a.fromName, coords: a.from, isTarget: false })),
+  ];
+  const arcsKey = blockedIps.slice(0, 8).map((b) => b.ip).join(',');
 
   useEffect(() => {
     const container = mountRef.current;
@@ -73,7 +129,7 @@ export default function Globe3D({ height = 370, activeThreatPulse = 0 }) {
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(42, width / h, 0.1, 1000);
-    camera.position.z = 5.1;
+    camera.position.z = 6.4;
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setSize(width, h);
@@ -176,9 +232,9 @@ export default function Globe3D({ height = 370, activeThreatPulse = 0 }) {
     });
     globeGroup.add(new THREE.Points(nodeGeo, nodeMat));
 
-    // Animated Threat Attack Arcs & Moving Packets
+    // Animated Threat Attack Arcs ONLY for real blocked IPs in MySQL
     const packetTrackers = [];
-    ATTACK_ARCS.forEach((arc, idx) => {
+    activeArcs.forEach((arc, idx) => {
       const start = latLonToVec3(arc.from[0], arc.from[1], 1.58);
       const end = latLonToVec3(arc.to[0], arc.to[1], 1.58);
       const mid = start.clone().add(end).multiplyScalar(0.5).normalize().multiplyScalar(2.15);
@@ -215,15 +271,15 @@ export default function Globe3D({ height = 370, activeThreatPulse = 0 }) {
     });
     scene.add(new THREE.Points(starGeo, starMat));
 
-    // Rotate initially so Americas/Atlantic are prominently centered like screenshot
-    globeGroup.rotation.y = -1.1;
-    globeGroup.rotation.x = 0.24;
+    // Rotate initially so Europe / Russia / India / Asia are visible on load
+    globeGroup.rotation.y = -2.2;
+    globeGroup.rotation.x = 0.28;
 
     let isDragging = false;
     let prevX = 0;
     let prevY = 0;
-    let targetRotX = 0.24;
-    let targetRotY = -1.1;
+    let targetRotX = 0.28;
+    let targetRotY = -2.2;
 
     const onPointerDown = (e) => {
       isDragging = true;
@@ -287,6 +343,28 @@ export default function Globe3D({ height = 370, activeThreatPulse = 0 }) {
         packet.position.copy(curve.getPoint(progress));
       });
 
+      // Project 3D country coordinates onto 2D overlay labels
+      globeGroup.updateMatrixWorld();
+      const w = container.clientWidth || 500;
+      const ch = container.clientHeight || fallbackHeight;
+      markers.forEach((m, idx) => {
+        const el = labelRefs.current[idx];
+        if (!el) return;
+        const localPos = latLonToVec3(m.coords[0], m.coords[1], 1.62);
+        const worldPos = localPos.clone().applyMatrix4(globeGroup.matrixWorld);
+        const centerWorld = new THREE.Vector3().setFromMatrixPosition(globeGroup.matrixWorld);
+        const facingFront = worldPos.z - centerWorld.z > 0.12;
+        if (!facingFront) {
+          el.style.opacity = '0';
+          return;
+        }
+        const projected = worldPos.project(camera);
+        const sx = (projected.x * 0.5 + 0.5) * w;
+        const sy = (-projected.y * 0.5 + 0.5) * ch;
+        el.style.opacity = '1';
+        el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -50%)`;
+      });
+
       renderer.render(scene, camera);
     };
     animate();
@@ -300,7 +378,7 @@ export default function Globe3D({ height = 370, activeThreatPulse = 0 }) {
       ro.disconnect();
       renderer.dispose();
     };
-  }, [height, activeThreatPulse]);
+  }, [height, activeThreatPulse, arcsKey]);
 
   return (
     <div
@@ -318,6 +396,92 @@ export default function Globe3D({ height = 370, activeThreatPulse = 0 }) {
         style={{ width: '100%', height: '100%' }}
         title="Drag to rotate 3D threat globe"
       />
+      {/* Projected Country Pins on Globe Surface */}
+      <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden' }}>
+        {markers.map((m, idx) => (
+          <div
+            key={m.name}
+            ref={(el) => { labelRefs.current[idx] = el; }}
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              opacity: 0,
+              transition: 'opacity 0.2s ease',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+              padding: '2px 7px',
+              borderRadius: 999,
+              fontSize: 10,
+              fontWeight: 600,
+              fontFamily: 'var(--font-mono)',
+              color: m.isTarget ? '#6ee7b7' : '#e0faff',
+              background: m.isTarget ? 'rgba(6, 46, 38, 0.85)' : 'rgba(6, 24, 32, 0.84)',
+              border: m.isTarget ? '1px solid rgba(52, 211, 153, 0.7)' : '1px solid rgba(34, 230, 245, 0.55)',
+              boxShadow: '0 2px 10px rgba(0,0,0,0.45)',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <span
+              style={{
+                width: 5,
+                height: 5,
+                borderRadius: '50%',
+                background: m.isTarget ? '#34d399' : '#22e6f5',
+              }}
+            />
+            {m.name}
+          </div>
+        ))}
+      </div>
+
+      {/* Active Country Flow Legend */}
+      <div
+        style={{
+          position: 'absolute',
+          top: 8,
+          left: 10,
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 5,
+          maxWidth: '64%',
+          pointerEvents: 'none',
+        }}
+      >
+        {uniqueOrigins.length === 0 ? (
+          <span
+            style={{
+              fontSize: 10.5,
+              color: '#6ee7b7',
+              background: 'rgba(6, 34, 28, 0.72)',
+              border: '1px solid rgba(16, 185, 129, 0.35)',
+              padding: '3px 8px',
+              borderRadius: 999,
+            }}
+          >
+            India (Server) • Clean Traffic
+          </span>
+        ) : (
+          uniqueOrigins.slice(0, 4).map((a) => (
+            <span
+              key={a.fromName}
+              style={{
+                fontSize: 10,
+                fontFamily: 'var(--font-mono)',
+                color: '#d8f6fb',
+                background: 'rgba(6, 20, 26, 0.74)',
+                border: '1px solid rgba(34, 230, 245, 0.25)',
+                padding: '2px 7px',
+                borderRadius: 999,
+              }}
+            >
+              {a.fromName} → India
+            </span>
+          ))
+        )}
+      </div>
+
       <div
         style={{
           position: 'absolute',

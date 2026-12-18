@@ -14,6 +14,8 @@ function getInitials(name) {
 export default function Topbar({
   targetDomain,
   adminUser,
+  dbOnline,
+  services = {},
   onNavigate,
   onToggleMobileMenu,
   searchQuery,
@@ -55,8 +57,8 @@ export default function Topbar({
             Target: <strong>{targetDomain}</strong>
           </span>
           <span className="online-badge">
-            <span className="pulse-dot green" />
-            ONLINE
+            <span className={`pulse-dot ${services.targetApp !== false && dbOnline ? 'green' : ''}`} />
+            {services.targetApp ? 'ONLINE' : dbOnline ? 'MONITORED' : 'OFFLINE'}
           </span>
         </button>
 
@@ -64,11 +66,12 @@ export default function Topbar({
           type="button"
           className="status-pill"
           onClick={() => onNavigate('ml')}
-          title="Inspect ML Ensemble"
+          title="Inspect XGBoost ML Engine"
         >
           <span>
-            Model: <strong>RF / XGBoost</strong>
+            Model: <strong>{services.ml ? 'XGBoost (.pkl)' : 'XGBoost / Rules'}</strong>
           </span>
+          <span className={`pulse-dot ${services.ml ? 'green' : ''}`} />
         </button>
 
         <button
@@ -78,9 +81,9 @@ export default function Topbar({
           title="Open n8n Auto-Remediation Flows"
         >
           <span>
-            n8n: <strong>Active</strong>
+            n8n: <strong>{services.n8n ? 'Active' : 'Offline'}</strong>
           </span>
-          <span className="pulse-dot" />
+          <span className={`pulse-dot ${services.n8n ? 'green' : ''}`} />
         </button>
 
         <button
@@ -90,9 +93,9 @@ export default function Topbar({
           title="Open Admin Console & MySQL Database"
         >
           <span>
-            DB: <strong>MySQL</strong>
+            DB: <strong>{dbOnline ? 'MySQL' : 'Offline'}</strong>
           </span>
-          <span className="pulse-dot green" />
+          <span className={`pulse-dot ${dbOnline ? 'green' : ''}`} />
         </button>
 
         <button

@@ -4,7 +4,7 @@ import Card3D from '../components/Card3D';
 import Scene3DWidget from '../components/Scene3DWidget';
 import { socApi } from '../api/socApi';
 
-export default function MLDetectionPage() {
+export default function MLDetectionPage({ services = {} }) {
   const [threshold, setThreshold] = useState(80);
   const [metrics, setMetrics] = useState(null);
 
@@ -34,11 +34,14 @@ export default function MLDetectionPage() {
 
   const perClass = metrics?.per_class || {};
   const bars = [
-    { name: 'Benign / Valid User', value: Math.round(perClass['Benign']?.f1_pct || 99), color: '#10b981' },
-    { name: 'Brute Force (SSH/FTP/Web)', value: Math.round(perClass['Brute Force']?.f1_pct || 99), color: '#f59e0b' },
-    { name: 'DDoS / DoS (HOIC/LOIC/Hulk)', value: Math.round(perClass['DDoS / DoS']?.f1_pct || 99), color: '#22e6f5' },
-    { name: 'Web Attack Recall (SQLi/XSS)', value: Math.round(perClass['Web Attack']?.recall_pct || 75), color: '#38bdf8' },
+    { name: 'Benign / Valid User', value: Math.round(perClass['Benign']?.f1_pct || 0), color: '#10b981' },
+    { name: 'Brute Force (SSH/FTP/Web)', value: Math.round(perClass['Brute Force']?.f1_pct || 0), color: '#f59e0b' },
+    { name: 'DDoS / DoS (HOIC/LOIC/Hulk)', value: Math.round(perClass['DDoS / DoS']?.f1_pct || 0), color: '#22e6f5' },
+    { name: 'Web Attack Recall (SQLi/XSS)', value: Math.round(perClass['Web Attack']?.recall_pct || 0), color: '#38bdf8' },
   ];
+
+  const fmtPct = (v) => (v !== undefined && v !== null ? `${v}%` : '—');
+  const fmtTablePct = (v) => (v !== undefined && v !== null ? `${Number(v).toFixed(2)}%` : '—');
 
   return (
     <div className="page-stage-3d">
@@ -46,11 +49,13 @@ export default function MLDetectionPage() {
         <div>
           <h1 className="page-title">ML Threat Detection (XGBoost .pkl)</h1>
           <p className="page-subtitle">
-            Trained on {metrics ? metrics.total_rows.toLocaleString() : '127,882'} CSE-CIC-IDS2018 Parquet rows • Live via Flask <code>model.pkl</code>
+            {metrics
+              ? `Trained on ${metrics.total_rows.toLocaleString()} ${metrics.dataset} rows • Flask ${services.ml ? 'Online (:5000)' : 'Offline (Rules Fallback)'}`
+              : 'Loading model_metrics.json from backend...'}
           </p>
         </div>
-        <span className="delta-pill up">
-          <CheckCircle2 size={14} /> Accuracy: {metrics?.accuracy_pct ?? 98.93}% • F1: {metrics?.f1_pct ?? 98.99}%
+        <span className={`delta-pill ${services.ml ? 'up' : 'amber'}`}>
+          <CheckCircle2 size={14} /> Accuracy: {fmtPct(metrics?.accuracy_pct)} • F1: {fmtPct(metrics?.f1_pct)}
         </span>
       </div>
 
@@ -60,7 +65,7 @@ export default function MLDetectionPage() {
             <Scene3DWidget mode="ml" height="100%" />
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-secondary)', marginTop: 10 }}>
-            <span>Dataset: {metrics?.dataset || 'CSE-CIC-IDS2018 (Parquet)'}</span>
+            <span>Dataset: {metrics?.dataset || '—'}</span>
             <span style={{ color: '#22e6f5', fontFamily: 'var(--font-mono)' }}>
               TRAIN TIME: {metrics?.training_seconds ?? '—'}s
             </span>
@@ -106,26 +111,28 @@ export default function MLDetectionPage() {
       <div className="subpage-cards-4">
         <Card3D title="Model Accuracy">
           <div className="kpi-footer">
-            <span className="kpi-value">{metrics?.accuracy_pct ?? 98.93}%</span>
+            <span className="kpi-value">{fmtPct(metrics?.accuracy_pct)}</span>
             <Cpu size={18} color="#22e6f5" />
           </div>
         </Card3D>
         <Card3D title="Weighted Precision">
           <div className="kpi-footer">
-            <span className="kpi-value">{metrics?.precision_pct ?? 99.07}%</span>
+            <span className="kpi-value">{fmtPct(metrics?.precision_pct)}</span>
             <Activity size={18} color="#10b981" />
           </div>
         </Card3D>
         <Card3D title="Weighted Recall">
           <div className="kpi-footer">
-            <span className="kpi-value">{metrics?.recall_pct ?? 98.93}%</span>
+            <span className="kpi-value">{fmtPct(metrics?.recall_pct)}</span>
             <Activity size={18} color="#22e6f5" />
           </div>
         </Card3D>
         <Card3D title="Weighted F1-Score">
           <div className="kpi-footer">
-            <span className="kpi-value">{metrics?.f1_pct ?? 98.99}%</span>
-            <span className="delta-pill up">Verified</span>
+            <span className="kpi-value">{fmtPct(metrics?.f1_pct)}</span>
+            <span className={`delta-pill ${services.ml ? 'up' : 'amber'}`}>
+              {services.ml ? 'Flask Live' : 'Offline'}
+            </span>
           </div>
         </Card3D>
       </div>
@@ -143,16 +150,16 @@ export default function MLDetectionPage() {
           </thead>
           <tbody>
             {[
-              { name: 'Benign', label: 'Benign / Valid User', p: perClass['Benign']?.precision_pct ?? 99.4, r: perClass['Benign']?.recall_pct ?? 99.1, f1: perClass['Benign']?.f1_pct ?? 99.2, action: 'ALLOWED (< 20%)', chip: 'blocked' },
-              { name: 'Brute Force', label: 'Brute Force (SSH / FTP / Web Login)', p: perClass['Brute Force']?.precision_pct ?? 98.8, r: perClass['Brute Force']?.recall_pct ?? 99.0, f1: perClass['Brute Force']?.f1_pct ?? 98.9, action: 'AUTO-BLOCK (> 80%)', chip: 'high' },
-              { name: 'DDoS / DoS', label: 'DDoS / DoS Burst Traffic', p: perClass['DDoS / DoS']?.precision_pct ?? 99.1, r: perClass['DDoS / DoS']?.recall_pct ?? 98.9, f1: perClass['DDoS / DoS']?.f1_pct ?? 99.0, action: 'AUTO-BLOCK (> 80%)', chip: 'high' },
-              { name: 'Web Attack', label: 'Web Attack (SQLi / XSS / /wp-admin)', p: perClass['Web Attack']?.precision_pct ?? 88.2, r: perClass['Web Attack']?.recall_pct ?? 75.4, f1: perClass['Web Attack']?.f1_pct ?? 81.3, action: 'CHALLENGE / BLOCK', chip: 'medium' },
+              { name: 'Benign', label: 'Benign / Valid User', p: perClass['Benign']?.precision_pct, r: perClass['Benign']?.recall_pct, f1: perClass['Benign']?.f1_pct, action: 'ALLOWED (< 20%)', chip: 'blocked' },
+              { name: 'Brute Force', label: 'Brute Force (SSH / FTP / Web Login)', p: perClass['Brute Force']?.precision_pct, r: perClass['Brute Force']?.recall_pct, f1: perClass['Brute Force']?.f1_pct, action: 'AUTO-BLOCK (> 80%)', chip: 'high' },
+              { name: 'DDoS / DoS', label: 'DDoS / DoS Burst Traffic', p: perClass['DDoS / DoS']?.precision_pct, r: perClass['DDoS / DoS']?.recall_pct, f1: perClass['DDoS / DoS']?.f1_pct, action: 'AUTO-BLOCK (> 80%)', chip: 'high' },
+              { name: 'Web Attack', label: 'Web Attack (SQLi / XSS / /wp-admin)', p: perClass['Web Attack']?.precision_pct, r: perClass['Web Attack']?.recall_pct, f1: perClass['Web Attack']?.f1_pct, action: 'CHALLENGE / BLOCK', chip: 'medium' },
             ].map((row) => (
               <tr key={row.name}>
                 <td style={{ fontWeight: 500 }}>{row.label}</td>
-                <td style={{ fontFamily: 'var(--font-mono)', color: '#34d399' }}>{Number(row.p).toFixed(2)}%</td>
-                <td style={{ fontFamily: 'var(--font-mono)', color: '#22e6f5' }}>{Number(row.r).toFixed(2)}%</td>
-                <td style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{Number(row.f1).toFixed(2)}%</td>
+                <td style={{ fontFamily: 'var(--font-mono)', color: '#34d399' }}>{fmtTablePct(row.p)}</td>
+                <td style={{ fontFamily: 'var(--font-mono)', color: '#22e6f5' }}>{fmtTablePct(row.r)}</td>
+                <td style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{fmtTablePct(row.f1)}</td>
                 <td><span className={`status-chip ${row.chip}`}>{row.action}</span></td>
               </tr>
             ))}

@@ -1,19 +1,32 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Download, FileCheck2 } from 'lucide-react';
 import Card3D from '../components/Card3D';
 import Scene3DWidget from '../components/Scene3DWidget';
-import { LOGS_DATA } from '../data/socData';
+import { socApi } from '../api/socApi';
 
-export default function ReportsPage({ searchQuery }) {
+export default function ReportsPage({ searchQuery = '' }) {
   const [exportedMsg, setExportedMsg] = useState('');
+  const [logs, setLogs] = useState([]);
+  const [stats, setStats] = useState({ allowedCount: 0, suspiciousCount: 0, hackerBlockedCount: 0 });
 
-  const filtered = LOGS_DATA.filter((log) => {
+  useEffect(() => {
+    socApi
+      .getGatewayLogs()
+      .then((res) => {
+        if (Array.isArray(res?.logs)) setLogs(res.logs);
+        if (res?.stats) setStats(res.stats);
+      })
+      .catch(() => {});
+  }, []);
+
+  const filtered = logs.filter((log) => {
     const q = searchQuery.toLowerCase().trim();
     return (
       !q ||
-      log.event.toLowerCase().includes(q) ||
-      log.actor.toLowerCase().includes(q) ||
-      log.id.toLowerCase().includes(q)
+      String(log.ip || '').toLowerCase().includes(q) ||
+      String(log.path || '').toLowerCase().includes(q) ||
+      String(log.threat_type || '').toLowerCase().includes(q) ||
+      String(log.verdict || '').toLowerCase().includes(q)
     );
   });
 
@@ -22,7 +35,7 @@ export default function ReportsPage({ searchQuery }) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'aegisflow-soc-audit-logs.json';
+    a.download = 'aegisflow-mysql-forensic-logs.json';
     a.click();
     URL.revokeObjectURL(url);
     setExportedMsg('Audit bundle downloaded (JSON)');
@@ -34,7 +47,7 @@ export default function ReportsPage({ searchQuery }) {
       <div className="page-header-row">
         <div>
           <h1 className="page-title">Reports &amp; Forensic Logs</h1>
-          <p className="page-subtitle">Immutable SOC Audit Trail, n8n Action Ledger &amp; Compliance Exports</p>
+          <p className="page-subtitle">Real MySQL Traffic Ledger &amp; Compliance Exports</p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           {exportedMsg && (
@@ -54,70 +67,81 @@ export default function ReportsPage({ searchQuery }) {
             <Scene3DWidget mode="vault" height="100%" />
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-secondary)', marginTop: 10 }}>
-            <span>Immutable MySQL Ledger • {filtered.length} Forensic Entries</span>
-            <span style={{ color: '#34d399', fontFamily: 'var(--font-mono)' }}>SHA-256 VERIFIED</span>
+            <span>MySQL website_logs • {filtered.length} Records</span>
+            <span style={{ color: '#34d399', fontFamily: 'var(--font-mono)' }}>MYSQL LIVE</span>
           </div>
         </Card3D>
 
         <div className="kpi-2x2-grid">
-          <Card3D title="Logs Indexed (24h)">
+          <Card3D title="Logs Recorded">
             <div className="kpi-footer">
-              <span className="kpi-value">983.4K</span>
-              <span className="delta-pill cyan">Synced</span>
+              <span className="kpi-value">{logs.length}</span>
+              <span className="delta-pill cyan">MySQL</span>
             </div>
           </Card3D>
-          <Card3D title="SLA Compliance">
+          <Card3D title="Valid Visits">
             <div className="kpi-footer">
-              <span className="kpi-value">99.98%</span>
-              <span className="delta-pill up">SOC2</span>
+              <span className="kpi-value">{stats.allowedCount}</span>
+              <span className="delta-pill up">Allowed</span>
             </div>
           </Card3D>
-          <Card3D title="Auto-Remediations">
+          <Card3D title="Challenges">
             <div className="kpi-footer">
-              <span className="kpi-value">532</span>
-              <span className="delta-pill up">Verified</span>
+              <span className="kpi-value">{stats.suspiciousCount}</span>
+              <span className="delta-pill amber">Captcha</span>
             </div>
           </Card3D>
-          <Card3D title="Retention Window">
+          <Card3D title="Blocked Attacks">
             <div className="kpi-footer">
-              <span className="kpi-value">90d</span>
-              <span className="delta-pill cyan">Immutable</span>
+              <span className="kpi-value">{stats.hackerBlockedCount}</span>
+              <span className="delta-pill down">Blocked</span>
             </div>
           </Card3D>
         </div>
       </div>
 
-      <Card3D title="Forensic Event Stream" disableTilt>
+      <Card3D title="Live Forensic Event Stream (MySQL)">
         <table className="data-table">
           <thead>
             <tr>
-              <th>Log ID</th>
-              <th>Timestamp (UTC)</th>
-              <th>Actor / Engine</th>
-              <th>Event</th>
-              <th>Result</th>
-              <th>Severity</th>
+              <th>ID</th>
+              <th>Timestamp</th>
+              <th>Source IP</th>
+              <th>Request</th>
+              <th>Threat Type</th>
+              <th>ML Score</th>
+              <th>Verdict</th>
             </tr>
           </thead>
           <tbody>
             {filtered.map((log) => (
               <tr key={log.id}>
-                <td style={{ fontFamily: 'var(--font-mono)', color: '#22e6f5' }}>{log.id}</td>
-                <td style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}>{log.ts}</td>
-                <td>{log.actor}</td>
-                <td>{log.event}</td>
-                <td style={{ fontFamily: 'var(--font-mono)', color: '#34d399' }}>{log.result}</td>
+                <td style={{ fontFamily: 'var(--font-mono)', color: '#22e6f5' }}>LOG-{log.id}</td>
+                <td style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)', fontSize: 11.5 }}>
+                  {new Date(log.created_at).toLocaleTimeString()}
+                </td>
+                <td style={{ fontFamily: 'var(--font-mono)' }}>{log.ip}</td>
+                <td style={{ color: '#eab308' }}>{log.method} {log.path}</td>
+                <td>{log.threat_type}</td>
+                <td style={{ fontFamily: 'var(--font-mono)' }}>{log.ml_score}%</td>
                 <td>
                   <span
                     className={`status-chip ${
-                      log.severity === 'High' ? 'high' : log.severity === 'Medium' ? 'medium' : 'low'
+                      log.verdict === 'ALLOWED' ? 'blocked' : log.verdict === 'CHALLENGE_CAPTCHA' ? 'medium' : 'high'
                     }`}
                   >
-                    {log.severity}
+                    {log.verdict}
                   </span>
                 </td>
               </tr>
             ))}
+            {filtered.length === 0 && (
+              <tr>
+                <td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 20 }}>
+                  No traffic logs recorded in MySQL yet.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </Card3D>

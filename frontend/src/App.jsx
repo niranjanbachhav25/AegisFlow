@@ -4,7 +4,7 @@ import Topbar from './components/Topbar';
 import Sidebar from './components/Sidebar';
 import Background3D from './components/Background3D';
 import AegisLogo from './components/AegisLogo';
-import { INITIAL_FEED, ML_CONFIDENCE, NGINX_BARS, TIMELINE_BARS, TIMELINE_WAVE } from './data/socData';
+import SocChatbot from './components/SocChatbot';
 import { getStoredAdminToken, setStoredAdminToken, socApi } from './api/socApi';
 
 import DashboardPage from './pages/DashboardPage';
@@ -19,38 +19,35 @@ import AutomationPage from './pages/AutomationPage';
 import AdminPage from './pages/AdminPage';
 import SettingsPage from './pages/SettingsPage';
 
-const SIMULATED_EVENTS = [
-  { host: 'aerotrail-travel.com', path: '/api/login', ip: '193.32.162.89', type: 'Brute Force', country: 'PL', rule: 'WAF-AUTH-09' },
-  { host: 'aerotrail-travel.com', path: '/api/bookings', ip: '77.91.68.144', type: 'DDoS', country: 'RO', rule: 'RL-SYN-402' },
-  { host: 'aerotrail-travel.com', path: '/wp-admin', ip: '185.156.73.54', type: 'Honeypot Probe', country: 'DE', rule: 'TRAP-WP-01' },
-  { host: 'aerotrail-travel.com', path: '/api/destinations', ip: '45.95.147.22', type: 'SQL Injection', country: 'NL', rule: 'SQLI-01' },
-];
-
 export default function App() {
   const [activePage, setActivePage] = useState('dashboard');
   const [targetDomain, setTargetDomain] = useState('aerotrail-travel.com');
   const [searchQuery, setSearchQuery] = useState('');
-  const [feed, setFeed] = useState(INITIAL_FEED);
+  const [feed, setFeed] = useState([]);
   const [dbOnline, setDbOnline] = useState(false);
   const [adminUser, setAdminUser] = useState(null);
-  const [unreadAlerts, setUnreadAlerts] = useState(3);
+  const [unreadAlerts, setUnreadAlerts] = useState(0);
   const [liveStreamEnabled, setLiveStreamEnabled] = useState(true);
   const [liveAnalytics, setLiveAnalytics] = useState({
     kpis: {
-      securityScore: 98,
-      threatsBlocked: 142,
-      activeIncidents: 3,
-      requestsPerMin: 1240,
-      activeThreatSources: 983,
-      nginxEvents: 983431,
+      securityScore: 100,
+      threatsBlocked: 0,
+      activeIncidents: 0,
+      requestsPerMin: 0,
+      activeThreatSources: 0,
+      nginxEvents: 0,
     },
-    mlTiles: { highRisk: 89, medium: 215, low: 1203, blocked: 532 },
-    mlConfidence: ML_CONFIDENCE,
+    mlTiles: { highRisk: 0, medium: 0, low: 0, blocked: 0 },
+    mlConfidence: [],
     charts: {
-      timelineBars: TIMELINE_BARS,
-      timelineWave: TIMELINE_WAVE,
-      nginxBars: NGINX_BARS,
+      timelineBars: Array(32).fill(0),
+      timelineWave: Array(20).fill(0),
+      nginxBars: Array(28).fill(0),
     },
+    endpointStats: [],
+    firewallRules: [],
+    automation: { playbooks: [], totalExecutions: 0, autoBlockedCount: 0, n8nOnline: false, mlLatencyMs: null },
+    services: { mysql: false, backend: false, ml: false, n8n: false, targetApp: false },
   });
   const [liveAlertBanner, setLiveAlertBanner] = useState(null);
   const [inspectedItem, setInspectedItem] = useState(null);
@@ -168,9 +165,6 @@ export default function App() {
     return null;
   };
 
-  const activeBlockedInFeed = feed.filter((r) => r.status === 'BLOCKED').length;
-  const blockedCount = 138 + activeBlockedInFeed;
-
   const handleBlockIp = async (payload) => {
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     if (dbOnline) {
@@ -218,23 +212,23 @@ export default function App() {
   };
 
   const handleTriggerAutoBlock = async () => {
-    const sample = SIMULATED_EVENTS[Math.floor(Math.random() * SIMULATED_EVENTS.length)];
-    const parts = sample.ip.split('.');
-    parts[3] = String(10 + Math.floor(Math.random() * 230));
-    const uniqueIp = parts.join('.');
+    const testIp = `198.51.100.${10 + Math.floor(Math.random() * 200)}`;
     try {
-      await handleBlockIp({
-        ...sample,
-        ip: uniqueIp,
-        source: 'n8n-auto',
-        confidence: 95 + Math.floor(Math.random() * 4),
-        notes: 'Auto-blocked by n8n Firewall API workflow',
+      await socApi.visitWebsite({
+        ip: testIp,
+        host: targetDomain,
+        path: '/wp-admin',
+        method: 'GET',
+        userAgent: 'sqlmap/1.7',
+        payload: '',
+        failedAttempts: 0,
       });
-      setUnreadAlerts((a) => a + 1);
+      await fetchLiveAnalytics();
+      await refreshFromDb();
     } catch {
-      // Ignore if whitelisted
+      // ignore if backend offline
     }
-    return uniqueIp;
+    return testIp;
   };
 
   const renderPage = () => {
@@ -262,19 +256,32 @@ export default function App() {
           />
         );
       case 'threats':
-        return <ThreatsPage searchQuery={searchQuery} />;
+        return <ThreatsPage searchQuery={searchQuery} onRefreshFeed={refreshFromDb} />;
       case 'firewall':
-        return <FirewallPage feed={feed} onTriggerAutoBlock={handleTriggerAutoBlock} />;
+        return (
+          <FirewallPage
+            feed={feed}
+            firewallRules={liveAnalytics.firewallRules}
+            onRefreshAnalytics={fetchLiveAnalytics}
+            onTriggerAutoBlock={handleTriggerAutoBlock}
+          />
+        );
       case 'ml':
-        return <MLDetectionPage />;
+        return <MLDetectionPage services={liveAnalytics.services} />;
       case 'sources':
-        return <ThreatSourcesPage searchQuery={searchQuery} onInspectItem={setInspectedItem} />;
+        return <ThreatSourcesPage feed={feed} liveAnalytics={liveAnalytics} searchQuery={searchQuery} onInspectItem={setInspectedItem} />;
       case 'traffic':
-        return <TrafficPage targetDomain={targetDomain} />;
+        return <TrafficPage targetDomain={targetDomain} liveAnalytics={liveAnalytics} />;
       case 'reports':
         return <ReportsPage searchQuery={searchQuery} />;
       case 'automation':
-        return <AutomationPage onTriggerAutoBlock={handleTriggerAutoBlock} />;
+        return (
+          <AutomationPage
+            liveAnalytics={liveAnalytics}
+            onRefreshAnalytics={fetchLiveAnalytics}
+            onTriggerAutoBlock={handleTriggerAutoBlock}
+          />
+        );
       case 'admin':
         return (
           <AdminPage
@@ -287,13 +294,22 @@ export default function App() {
             onBlockIp={handleBlockIp}
             onToggleBlockStatus={handleToggleBlockStatus}
             onDeleteBlockedIp={handleDeleteBlockedIp}
-            onRefreshFeed={refreshFromDb}
+            onRefreshFeed={async () => {
+              await refreshFromDb();
+              await fetchLiveAnalytics();
+            }}
             onInspectItem={setInspectedItem}
             searchQuery={searchQuery}
           />
         );
       case 'settings':
-        return <SettingsPage targetDomain={targetDomain} onUpdateTargetDomain={setTargetDomain} />;
+        return (
+          <SettingsPage
+            targetDomain={targetDomain}
+            services={liveAnalytics.services}
+            onUpdateTargetDomain={setTargetDomain}
+          />
+        );
       default:
         return (
           <DashboardPage
@@ -322,6 +338,8 @@ export default function App() {
         <Topbar
           targetDomain={targetDomain}
           adminUser={adminUser}
+          dbOnline={dbOnline}
+          services={liveAnalytics.services}
           onNavigate={(page) => {
             setActivePage(page);
             setMobileMenuOpen(false);
@@ -422,7 +440,7 @@ export default function App() {
               <div className="ml-mini-tile">
                 <div className="ml-mini-top"><span>ML Confidence</span></div>
                 <div style={{ fontFamily: 'var(--font-mono)', color: '#34d399' }}>
-                  {inspectedItem.confidence || 96}%
+                  {inspectedItem.confidence ?? 0}%
                 </div>
               </div>
             </div>
@@ -467,7 +485,11 @@ export default function App() {
               </button>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {feed.slice(0, 4).map((item) => (
+              {feed.length === 0 ? (
+                <div className="ml-mini-tile" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 16 }}>
+                  No active blocked-IP alerts in MySQL yet.
+                </div>
+              ) : feed.slice(0, 4).map((item) => (
                 <div key={item.id} className="ml-mini-tile" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <div>
                     <div style={{ fontSize: 13, fontWeight: 600 }}>
@@ -484,6 +506,8 @@ export default function App() {
           </div>
         </div>
       )}
+
+      <SocChatbot feed={feed} targetDomain={targetDomain} />
     </div>
   );
 }

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initDb, getPool, hashPassword, verifyPassword } from './db.js';
 import { analyzeRequest, parseNginxLine } from './detector.js';
+import { askSocAssistant } from './socChat.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const METRICS_FILE = path.resolve(__dirname, '..', 'ml_service', 'model_metrics.json');
@@ -19,6 +20,31 @@ function readModelMetrics() {
     // ignore
   }
   return null;
+}
+
+async function checkHttpService(targetUrl, timeoutMs = 350) {
+  const started = Date.now();
+  try {
+    const normalized = String(targetUrl || '').replace('://localhost', '://127.0.0.1');
+    const res = await fetch(normalized, { signal: AbortSignal.timeout(timeoutMs) });
+    return { ok: res.ok, ms: Date.now() - started };
+  } catch {
+    return { ok: false, ms: null };
+  }
+}
+
+async function getDisabledRules(pool) {
+  try {
+    const [rows] = await pool.execute(
+      "SELECT setting_value FROM system_settings WHERE setting_key = 'disabled_rules' LIMIT 1"
+    );
+    const raw = rows[0]?.setting_value;
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
 }
 
 function sendJson(res, status, data) {
@@ -368,30 +394,130 @@ async function startServer() {
 
         const [recentRows] = await pool.query('SELECT ml_score, verdict FROM website_logs ORDER BY id DESC LIMIT 32');
         const recentLogs = recentRows.reverse();
-        const padBars = (arr, len, fallback = 8) => {
+        const padBars = (arr, len, fallback = 0) => {
           const padded = Array(Math.max(0, len - arr.length)).fill(fallback).concat(arr);
           return padded.slice(-len);
         };
 
-        const timelineBars = padBars(recentLogs.map((r) => Math.max(8, Math.min(100, Number(r.ml_score || 8)))), 32, 6);
-        const timelineWave = padBars(recentLogs.map((r) => Math.max(6, Math.min(100, Number(r.ml_score || 6)))), 20, 6);
+        const timelineBars = padBars(recentLogs.map((r) => Math.max(4, Math.min(100, Number(r.ml_score || 4)))), 32, 0);
+        const timelineWave = padBars(recentLogs.map((r) => Math.max(2, Math.min(100, Number(r.ml_score || 2)))), 20, 0);
         const nginxBars = padBars(
           recentLogs.map((r) => (r.verdict === 'ALLOWED' ? 38 : r.verdict === 'CHALLENGE_CAPTCHA' ? 68 : 95)),
           28,
-          12
+          0
         );
+
+        const [endpointRows] = await pool.query(`
+          SELECT path,
+                 COUNT(*) AS total,
+                 SUM(CASE WHEN verdict = 'ALLOWED' THEN 1 ELSE 0 END) AS ok_count,
+                 SUM(CASE WHEN verdict != 'ALLOWED' THEN 1 ELSE 0 END) AS blocked_count
+          FROM website_logs
+          GROUP BY path
+          ORDER BY total DESC
+          LIMIT 6
+        `);
+        const endpointStats = endpointRows.map((ep) => ({
+          path: ep.path,
+          total: Number(ep.total),
+          okPct: ep.total ? `${Math.round((Number(ep.ok_count) / Number(ep.total)) * 100)}%` : '0%',
+          blockedPct: ep.total ? `${Math.round((Number(ep.blocked_count) / Number(ep.total)) * 100)}%` : '0%',
+        }));
+
+        const settings = await getSettings();
+        const mlHealthUrl = settings.flaskMlUrl.replace(/\/predict\/?$/, '/health');
+        const [mlHealth, n8nHealth, appHealth, disabledRules, ruleRows, n8nAutoRow, challengeRow, auditRow] =
+          await Promise.all([
+            checkHttpService(mlHealthUrl),
+            checkHttpService('http://127.0.0.1:5678/healthz'),
+            checkHttpService('http://127.0.0.1:3000/'),
+            getDisabledRules(pool),
+            pool.query('SELECT rule_id, COUNT(*) AS hits FROM blocked_ips GROUP BY rule_id').then(([r]) => r),
+            pool.query("SELECT COUNT(*) AS c FROM blocked_ips WHERE source = 'n8n-auto'").then(([r]) => r[0]?.c || 0),
+            pool.query("SELECT COUNT(*) AS c FROM website_logs WHERE verdict = 'CHALLENGE_CAPTCHA'").then(([r]) => r[0]?.c || 0),
+            pool.query('SELECT COUNT(*) AS c FROM admin_audit_logs').then(([r]) => r[0]?.c || 0),
+          ]);
+
+        const ruleHitMap = {};
+        for (const r of ruleRows) {
+          if (r.rule_id) ruleHitMap[r.rule_id] = Number(r.hits || 0);
+        }
+
+        const baseRuleCatalog = [
+          { id: 'WAF-AUTH-09', name: 'Login Velocity & Credential Guard', scope: `${settings.targetDomain}/api/login`, action: 'BLOCK + n8n Notify' },
+          { id: 'WAF-SQLI-01', name: 'XGBoost SQLi / XSS Payload Inspector', scope: `${settings.targetDomain}/*`, action: 'BLOCK (403)' },
+          { id: 'TRAP-WP-01', name: 'Honeypot Trap Auto-Jail (/wp-admin)', scope: `${settings.targetDomain}/wp-admin`, action: 'BLOCK (403) + Alert' },
+          { id: 'PRIV-01', name: 'Sensitive File & Secret Shield (/.env)', scope: `${settings.targetDomain}/.env`, action: 'BLOCK (403) + Alert' },
+          { id: 'ML-XGB-80', name: 'XGBoost Auto-Block Threshold Engine', scope: `${settings.targetDomain}/* (> ${settings.highRiskThreshold}%)`, action: 'AUTO-BLOCK' },
+          { id: 'N8N-SOAR-01', name: 'n8n Webhook SOAR Auto-Remediation', scope: 'Nginx → n8n → MySQL', action: 'DROP + Audit Log' },
+          { id: 'ADMIN-WAF-01', name: 'Admin Manual Blocklist Override', scope: `${settings.targetDomain}/*`, action: 'PERMANENT BAN' },
+        ];
+        const knownRuleIds = new Set(baseRuleCatalog.map((r) => r.id));
+        const extraRules = Object.keys(ruleHitMap)
+          .filter((id) => !knownRuleIds.has(id))
+          .map((id) => ({
+            id,
+            name: `Dynamic Rule (${id})`,
+            scope: `${settings.targetDomain}/*`,
+            action: 'BLOCK (403)',
+          }));
+
+        const firewallRules = [...baseRuleCatalog, ...extraRules].map((rule) => ({
+          ...rule,
+          hits: ruleHitMap[rule.id] || 0,
+          enabled: !disabledRules.includes(rule.id),
+        }));
+
+        const mlLatencyLabel = mlHealth.ms !== null ? `${mlHealth.ms} ms` : 'Offline';
+        const playbooks = [
+          {
+            id: 'pb-autoblock',
+            name: 'Auto-Block Attacker IP via n8n & MySQL',
+            trigger: `ML Score > ${settings.highRiskThreshold}%`,
+            steps: ['Nginx access.log', 'XGBoost (.pkl)', 'n8n Webhook', 'MySQL blocked_ips'],
+            executions: Number(n8nAutoRow || 0),
+            avgTime: mlLatencyLabel,
+            active: settings.autoBlockEnabled,
+          },
+          {
+            id: 'pb-challenge',
+            name: 'Graduated CAPTCHA Challenge Escalation',
+            trigger: `Score ${settings.suspiciousThreshold}% – ${settings.highRiskThreshold}%`,
+            steps: ['Traffic Telemetry', 'Risk Scoring', 'CAPTCHA Challenge', 'Security Alert'],
+            executions: Number(challengeRow || 0),
+            avgTime: mlLatencyLabel,
+            active: true,
+          },
+          {
+            id: 'pb-telemetry',
+            name: 'Live Nginx & AeroTrail Log Ingestion',
+            trigger: 'Every HTTP Request (:8888 / :3000)',
+            steps: ['Nginx / App Proxy', 'Feature Extraction', 'ML Classification', 'MySQL website_logs'],
+            executions: Number(totalLogs || 0),
+            avgTime: mlLatencyLabel,
+            active: n8nHealth.ok || appHealth.ok || totalLogs > 0,
+          },
+        ];
 
         const modelMetrics = readModelMetrics();
         const perClass = modelMetrics?.per_class || {};
-        const ddosConf = Math.round(perClass['DDoS / DoS']?.f1_pct || modelMetrics?.accuracy_pct || 99);
-        const bruteConf = Math.round(perClass['Brute Force']?.f1_pct || 99);
-        const webConf = Math.round(perClass['Web Attack']?.recall_pct || 75);
+        const ddosConf = Math.round(perClass['DDoS / DoS']?.f1_pct || modelMetrics?.accuracy_pct || 0);
+        const bruteConf = Math.round(perClass['Brute Force']?.f1_pct || 0);
+        const webConf = Math.round(perClass['Web Attack']?.recall_pct || 0);
 
-        const securityScore = totalLogs === 0 ? 100 : Math.max(60, Math.min(100, Math.round(100 - unreadAlerts * 1.5)));
+        const securityScore = totalLogs === 0 ? 100 : Math.max(40, Math.min(100, Math.round(100 - unreadAlerts * 1.5)));
 
         return sendJson(res, 200, {
           timestamp: new Date().toISOString(),
           mode: 'REAL_MYSQL_AND_XGBOOST',
+          services: {
+            mysql: true,
+            backend: true,
+            ml: mlHealth.ok,
+            mlLatencyMs: mlHealth.ms,
+            n8n: n8nHealth.ok,
+            targetApp: appHealth.ok,
+          },
           kpis: {
             securityScore,
             threatsBlocked: blockedCountDb,
@@ -399,6 +525,7 @@ async function startServer() {
             requestsPerMin: reqLastMin,
             activeThreatSources: distinctAttackers,
             nginxEvents: totalLogs,
+            auditEvents: Number(auditRow || 0),
           },
           mlTiles: {
             highRisk: highCountDb,
@@ -412,6 +539,15 @@ async function startServer() {
             { name: 'Web Attack Recall', value: webConf, color: '#18c9c2', icon: 'Radar' },
           ],
           charts: { timelineBars, timelineWave, nginxBars },
+          endpointStats,
+          firewallRules,
+          automation: {
+            playbooks,
+            totalExecutions: Number(n8nAutoRow || 0) + Number(challengeRow || 0) + Number(totalLogs || 0),
+            autoBlockedCount: Number(n8nAutoRow || 0),
+            n8nOnline: n8nHealth.ok,
+            mlLatencyMs: mlHealth.ms,
+          },
           modelMetrics,
         });
       }
@@ -451,6 +587,22 @@ async function startServer() {
         const admin = await getAuthenticatedAdmin(req);
         await logAudit(admin ? `${admin.name} (${admin.username})` : 'SOC Settings', 'SETTINGS_UPDATE', 'system_settings', 'Updated detection thresholds & integrations');
         return sendJson(res, 200, { settings: await getSettings() });
+      }
+
+      const ruleToggleMatch = pathname.match(/^\/api\/firewall\/rules\/([A-Za-z0-9_-]+)\/toggle$/);
+      if (req.method === 'POST' && ruleToggleMatch) {
+        const ruleId = ruleToggleMatch[1];
+        const disabledRules = await getDisabledRules(pool);
+        const nextDisabled = disabledRules.includes(ruleId)
+          ? disabledRules.filter((id) => id !== ruleId)
+          : [...disabledRules, ruleId];
+        await pool.execute(
+          'INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)',
+          ['disabled_rules', JSON.stringify(nextDisabled)]
+        );
+        const enabled = !nextDisabled.includes(ruleId);
+        await logAudit('Firewall WAF', enabled ? 'RULE_ENABLE' : 'RULE_DISABLE', ruleId, `Firewall rule ${ruleId} ${enabled ? 'enabled' : 'disabled'}`);
+        return sendJson(res, 200, { ok: true, ruleId, enabled });
       }
 
       // Website Gateway & Nginx ingestion
@@ -659,6 +811,17 @@ async function startServer() {
         return sendJson(res, 200, snapshot);
       }
 
+      if (req.method === 'POST' && pathname === '/api/admin/reset-logs') {
+        const admin = await getAuthenticatedAdmin(req);
+        if (!admin) return sendJson(res, 401, { error: 'Admin authentication required' });
+
+        await pool.query('DELETE FROM blocked_ips');
+        await pool.query('DELETE FROM website_logs');
+        await pool.query('DELETE FROM security_alerts');
+        await logAudit(`${admin.name} (${admin.username})`, 'RESET_LOGS', 'MySQL (aegisflow)', 'Cleared test logs and blocklist to 0');
+        return sendJson(res, 200, { ok: true });
+      }
+
       // Blocked IPs CRUD
       if (req.method === 'GET' && pathname === '/api/blocked-ips') {
         const [rows] = await pool.query('SELECT * FROM blocked_ips ORDER BY id DESC');
@@ -806,6 +969,13 @@ async function startServer() {
         if (!admin) return sendJson(res, 401, { error: 'Admin login required' });
         const [items] = await pool.query('SELECT * FROM admin_audit_logs ORDER BY id DESC LIMIT 50');
         return sendJson(res, 200, { items });
+      }
+
+      if (req.method === 'POST' && pathname === '/api/soc-chat') {
+        const body = await readBody(req);
+        const msg = String(body.message || '').trim();
+        if (!msg) return sendJson(res, 400, { error: 'Message is required' });
+        return sendJson(res, 200, await askSocAssistant(msg, pool, readModelMetrics()));
       }
 
       sendJson(res, 404, { error: 'Not found' });

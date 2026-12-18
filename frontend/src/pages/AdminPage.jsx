@@ -49,7 +49,6 @@ export default function AdminPage({
 
   const [auditLogs, setAuditLogs] = useState([]);
   const [autoRemediateEnabled, setAutoRemediateEnabled] = useState(true);
-  const [strictMode, setStrictMode] = useState(false);
 
   // Admin profile edit modal state
   const [editingProfile, setEditingProfile] = useState(false);
@@ -65,12 +64,16 @@ export default function AdminPage({
   const loadAdminExtras = async () => {
     if (!adminUser) return;
     try {
-      const [wlRes, auditRes] = await Promise.all([
+      const [wlRes, auditRes, cfgRes] = await Promise.all([
         socApi.listWhitelist(),
         socApi.listAuditLogs(),
+        socApi.getSettings().catch(() => null),
       ]);
       setWhitelist(wlRes.items || []);
       setAuditLogs(auditRes.items || []);
+      if (cfgRes?.settings) {
+        setAutoRemediateEnabled(Boolean(cfgRes.settings.autoBlockEnabled));
+      }
     } catch {
       // Handled gracefully if offline or expired
     }
@@ -92,13 +95,25 @@ export default function AdminPage({
     setTimeout(() => setFeedback(null), 3500);
   };
 
+  const handleResetDemoLogs = async () => {
+    if (!window.confirm('Clear all blocked IPs, website logs, and alerts back to 0 in MySQL?')) return;
+    try {
+      await socApi.resetLogs();
+      await onRefreshFeed();
+      await loadAdminExtras();
+      showToast('success', 'All test logs and blocked IPs reset to 0');
+    } catch (err) {
+      showToast('error', err.message || 'Reset failed');
+    }
+  };
+
   const handleSaveProfile = async (e) => {
     e.preventDefault();
     try {
       await onUpdateProfile({ name: profileName.trim(), newPassword });
       setNewPassword('');
       setEditingProfile(false);
-      showToast('success', 'Admin profile updated in SQLite');
+      showToast('success', 'Admin profile updated in MySQL');
       loadAdminExtras();
     } catch (err) {
       showToast('error', err.message);
@@ -137,7 +152,7 @@ export default function AdminPage({
       });
       setIpInput('');
       setNotesInput('');
-      showToast('success', `IP saved & blocked in SQLite database`);
+      showToast('success', `IP saved & blocked in MySQL database`);
       loadAdminExtras();
     } catch (err) {
       showToast('error', err.message);
@@ -160,7 +175,7 @@ export default function AdminPage({
   const handleDelete = async (row) => {
     try {
       await onDeleteBlockedIp(row.id);
-      showToast('success', `Removed ${row.ip} from SQLite database`);
+      showToast('success', `Removed ${row.ip} from MySQL database`);
       loadAdminExtras();
     } catch (err) {
       showToast('error', err.message);
@@ -263,9 +278,18 @@ export default function AdminPage({
             type="button"
             className="btn-3d ghost"
             onClick={handleBackupDb}
-            title="Download full SQLite Threat DB backup"
+            title="Download full MySQL Threat DB backup"
           >
             <Download size={13} /> Backup DB
+          </button>
+          <button
+            type="button"
+            className="btn-3d ghost"
+            style={{ borderColor: 'rgba(245, 158, 11, 0.45)', color: '#fcd34d' }}
+            onClick={handleResetDemoLogs}
+            title="Reset test logs & blocked IPs to 0 before live demo"
+          >
+            <Trash2 size={13} /> Clear Logs (0)
           </button>
           <button
             type="button"
@@ -402,7 +426,7 @@ export default function AdminPage({
               <span style={{ color: 'var(--text-secondary)' }}>Admin Reason / Notes</span>
               <input
                 type="text"
-                placeholder="Reason for blocking (stored in SQLite)"
+                placeholder="Reason for blocking (stored in MySQL)"
                 value={notesInput}
                 onChange={(e) => setNotesInput(e.target.value)}
                 style={{
@@ -422,19 +446,19 @@ export default function AdminPage({
                   <input
                     type="checkbox"
                     checked={autoRemediateEnabled}
-                    onChange={(e) => setAutoRemediateEnabled(e.target.checked)}
+                    onChange={async (e) => {
+                      const next = e.target.checked;
+                      setAutoRemediateEnabled(next);
+                      try {
+                        await socApi.updateSettings({ autoBlockEnabled: next });
+                        showToast('success', `n8n Auto-Block ${next ? 'enabled' : 'disabled'} in MySQL`);
+                      } catch {
+                        // ignore
+                      }
+                    }}
                     style={{ accentColor: '#22e6f5' }}
                   />
-                  n8n Auto-Block
-                </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={strictMode}
-                    onChange={(e) => setStrictMode(e.target.checked)}
-                    style={{ accentColor: '#f59e0b' }}
-                  />
-                  Strict WAF
+                  n8n Auto-Block (MySQL Setting)
                 </label>
               </div>
               <button type="submit" className="btn-3d">
@@ -445,7 +469,7 @@ export default function AdminPage({
         </Card3D>
       </div>
 
-      {/* SQLite Blocked IPs Table */}
+      {/* MySQL Blocked IPs Table */}
       <Card3D
         title="MySQL Blocked IPs Registry"
         disableTilt
@@ -531,7 +555,7 @@ export default function AdminPage({
                         className="btn-3d ghost"
                         style={{ padding: '4px 8px', fontSize: 11, color: '#f87171' }}
                         onClick={() => handleDelete(row)}
-                        title="Delete record from SQLite DB"
+                        title="Delete record from MySQL DB"
                       >
                         <Trash2 size={12} />
                       </button>
@@ -592,7 +616,12 @@ export default function AdminPage({
           </form>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {whitelist.map((w) => (
+            {whitelist.length === 0 ? (
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)', textAlign: 'center', padding: 14 }}>
+                No whitelisted IPs in MySQL yet.
+              </div>
+            ) : (
+              whitelist.map((w) => (
               <div
                 key={w.id}
                 className="ml-mini-tile"
@@ -616,13 +645,19 @@ export default function AdminPage({
                   <Trash2 size={13} />
                 </button>
               </div>
-            ))}
+            ))
+            )}
           </div>
         </Card3D>
 
         <Card3D title="MySQL Admin &amp; Auto-Block Audit Ledger" disableTilt>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 270, overflowY: 'auto' }}>
-            {auditLogs.map((log) => (
+            {auditLogs.length === 0 ? (
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)', textAlign: 'center', padding: 14 }}>
+                No audit events recorded in MySQL yet.
+              </div>
+            ) : (
+              auditLogs.map((log) => (
               <div key={log.id} className="ml-mini-tile">
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5 }}>
                   <span style={{ color: '#22e6f5', fontWeight: 600 }}>{log.action}</span>
@@ -639,7 +674,8 @@ export default function AdminPage({
                   </div>
                 )}
               </div>
-            ))}
+            ))
+            )}
           </div>
         </Card3D>
       </div>
