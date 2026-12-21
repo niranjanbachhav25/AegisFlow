@@ -5,11 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initDb, getPool, hashPassword, verifyPassword } from './db.js';
 import { analyzeRequest, parseNginxLine } from './detector.js';
-<<<<<<< HEAD
 import { buildAttackMatrix, mapDetectionToAttack, TECHNIQUE_MAP } from './mitreAttack.js';
-=======
 import { askSocAssistant } from './socChat.js';
->>>>>>> 72802934f5f1f5dc21df7b6f89fde98e4b34e64b
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const METRICS_FILE = path.resolve(__dirname, '..', 'ml_service', 'model_metrics.json');

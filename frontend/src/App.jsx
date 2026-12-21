@@ -257,13 +257,9 @@ export default function App() {
           />
         );
       case 'threats':
-<<<<<<< HEAD
-        return <ThreatsPage searchQuery={searchQuery} />;
+        return <ThreatsPage searchQuery={searchQuery} onRefreshFeed={refreshFromDb} />;
       case 'mitre':
         return <MitreAttackPage feed={feed} searchQuery={searchQuery} onNavigate={setActivePage} />;
-=======
-        return <ThreatsPage searchQuery={searchQuery} onRefreshFeed={refreshFromDb} />;
->>>>>>> 72802934f5f1f5dc21df7b6f89fde98e4b34e64b
       case 'firewall':
         return (
           <FirewallPage
@@ -346,10 +342,7 @@ export default function App() {
           targetDomain={targetDomain}
           adminUser={adminUser}
           dbOnline={dbOnline}
-<<<<<<< HEAD
-=======
           services={liveAnalytics.services}
->>>>>>> 72802934f5f1f5dc21df7b6f89fde98e4b34e64b
           onNavigate={(page) => {
             setActivePage(page);
             setMobileMenuOpen(false);

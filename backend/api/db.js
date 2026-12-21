@@ -206,25 +206,6 @@ export async function initDb() {
     );
   }
 
-<<<<<<< HEAD
-  const [[blockedCount]] = await pool.query('SELECT COUNT(*) AS count FROM blocked_ips');
-  if (blockedCount.count === 0) {
-    const seedBlocked = [
-      ['185.220.101.45', 'aerotrail-travel.com', '/api/login', 'Brute Force', 'DE', 96, 'WAF-AUTH-09', 'n8n-auto', 'BLOCKED', 'T1110', 'Credential Access', 'Credential stuffing burst detected by XGBoost', '12:34 AM'],
-      ['91.132.147.202', 'aerotrail-travel.com', '/api/bookings', 'DDoS', 'NL', 98, 'RL-SYN-402', 'n8n-auto', 'BLOCKED', 'T1498', 'Impact', 'HTTP/2 flood mitigation via Firewall API', '12:34 AM'],
-      ['45.146.164.110', 'aerotrail-travel.com', '/wp-admin', 'Honeypot Probe', 'RU', 97, 'TRAP-WP-01', 'n8n-auto', 'BLOCKED', 'T1595.003', 'Reconnaissance', 'Unauthorized CMS exploit probe on travel portal', '12:34 AM'],
-      ['103.75.201.18', 'aerotrail-travel.com', '/.env', 'Secret File Probe', 'SG', 99, 'PRIV-01', 'n8n-auto', 'BLOCKED', 'T1552', 'Credential Access', 'Automated directory & secret recon probe', '13:34 AM'],
-    ];
-    for (const row of seedBlocked) {
-      await pool.execute(
-        'INSERT INTO blocked_ips (ip, host, path, attack_type, country, confidence, rule_id, source, status, attack_technique, tactic, notes, blocked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        row
-      );
-    }
-  }
-
-=======
->>>>>>> 72802934f5f1f5dc21df7b6f89fde98e4b34e64b
   const [[wlCount]] = await pool.query('SELECT COUNT(*) AS count FROM whitelist_ips');
   if (wlCount.count === 0) {
     const now = new Date().toISOString();
@@ -238,31 +219,6 @@ export async function initDb() {
     await pool.execute('INSERT INTO admin_audit_logs (actor, action, target, details, created_at) VALUES (?, ?, ?, ?, ?)', ['Niranjan Bachhav', 'SYSTEM_INIT', 'MySQL (aegisflow)', 'Initialized MySQL 8.0 threat database', now]);
   }
 
-<<<<<<< HEAD
-  const [[logsCount]] = await pool.query('SELECT COUNT(*) AS count FROM website_logs');
-  if (logsCount.count === 0) {
-    const now = new Date().toISOString();
-    await pool.execute(
-      'INSERT INTO website_logs (ip, host, path, method, user_agent, payload, ml_score, threat_type, attack_technique, tactic, verdict, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      ['172.16.42.10', 'aerotrail-travel.com', '/home', 'GET', 'Mozilla/5.0 Chrome/131', '', 4, 'Valid Visitor', null, null, 'ALLOWED', now]
-    );
-    await pool.execute(
-      'INSERT INTO website_logs (ip, host, path, method, user_agent, payload, ml_score, threat_type, attack_technique, tactic, verdict, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      ['185.220.101.45', 'aerotrail-travel.com', '/api/login', 'POST', 'python-requests/2.31', "admin' OR 1=1 --", 96, 'Brute Force / SQLi', 'T1190', 'Initial Access', 'HACKER_BLOCKED', now]
-    );
-  }
-
-  const [[alertsCount]] = await pool.query('SELECT COUNT(*) AS count FROM security_alerts');
-  if (alertsCount.count === 0) {
-    const now = new Date().toISOString();
-    await pool.execute(
-      'INSERT INTO security_alerts (ip, host, path, severity, title, message, acknowledged, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      ['185.220.101.45', 'aerotrail-travel.com', '/api/login', 'High', 'Intrusion Attempt Auto-Blocked', 'Brute Force & SQLi probe from 185.220.101.45 on aerotrail-travel.com was stopped and IP auto-blocked.', 0, now]
-    );
-  }
-
-=======
->>>>>>> 72802934f5f1f5dc21df7b6f89fde98e4b34e64b
   const defaultSettings = {
     target_domain: 'aerotrail-travel.com',
     suspicious_threshold: '20',

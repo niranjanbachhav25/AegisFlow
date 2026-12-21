@@ -14,12 +14,8 @@ function getInitials(name) {
 export default function Topbar({
   targetDomain,
   adminUser,
-<<<<<<< HEAD
   dbOnline = false,
-=======
-  dbOnline,
   services = {},
->>>>>>> 72802934f5f1f5dc21df7b6f89fde98e4b34e64b
   onNavigate,
   onToggleMobileMenu,
   searchQuery,
@@ -99,11 +95,7 @@ export default function Topbar({
           <span>
             DB: <strong>{dbOnline ? 'MySQL' : 'Offline'}</strong>
           </span>
-<<<<<<< HEAD
           <span className={`pulse-dot ${dbOnline ? 'green' : 'red'}`} />
-=======
-          <span className={`pulse-dot ${dbOnline ? 'green' : ''}`} />
->>>>>>> 72802934f5f1f5dc21df7b6f89fde98e4b34e64b
         </button>
 
         <button
