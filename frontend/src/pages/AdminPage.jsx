@@ -473,6 +473,7 @@ export default function AdminPage({
                 <th>IP Address</th>
                 <th>Target Host</th>
                 <th>Attack Vector</th>
+                <th>ATT&amp;CK</th>
                 <th>Source</th>
                 <th>Rule</th>
                 <th>Blocked At</th>
@@ -491,6 +492,15 @@ export default function AdminPage({
                     <span style={{ color: 'var(--text-secondary)' }}>{row.path}</span>
                   </td>
                   <td>{row.type}</td>
+                  <td>
+                    {row.attackTechnique ? (
+                      <span className="attack-pill" title={row.tactic || ''}>
+                        {row.attackTechnique}
+                      </span>
+                    ) : (
+                      <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>—</span>
+                    )}
+                  </td>
                   <td>
                     <span className={`delta-pill ${row.source === 'admin-manual' ? 'amber' : 'cyan'}`}>
                       {row.source || 'n8n-auto'}
@@ -541,7 +551,7 @@ export default function AdminPage({
               ))}
               {filteredIps.length === 0 && (
                 <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 20 }}>
+                  <td colSpan={9} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 20 }}>
                     No IP records match the current filter.
                   </td>
                 </tr>

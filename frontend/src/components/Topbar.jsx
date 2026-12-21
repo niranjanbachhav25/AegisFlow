@@ -14,6 +14,7 @@ function getInitials(name) {
 export default function Topbar({
   targetDomain,
   adminUser,
+  dbOnline = false,
   onNavigate,
   onToggleMobileMenu,
   searchQuery,
@@ -87,12 +88,12 @@ export default function Topbar({
           type="button"
           className="status-pill"
           onClick={() => onNavigate('admin')}
-          title="Open Admin Console & MySQL Database"
+          title={dbOnline ? 'MySQL Backend Connected (Port 4000)' : 'MySQL Backend Offline — start backend API on port 4000'}
         >
           <span>
-            DB: <strong>MySQL</strong>
+            DB: <strong>{dbOnline ? 'MySQL' : 'Offline'}</strong>
           </span>
-          <span className="pulse-dot green" />
+          <span className={`pulse-dot ${dbOnline ? 'green' : 'red'}`} />
         </button>
 
         <button

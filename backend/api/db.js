@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { mapDetectionToAttack } from './mitreAttack.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ENV_PATH = path.resolve(__dirname, '..', '.env');
@@ -108,6 +109,8 @@ export async function initDb() {
       rule_id VARCHAR(64) DEFAULT 'WAF-MANUAL-01',
       source VARCHAR(64) DEFAULT 'n8n-auto',
       status VARCHAR(32) DEFAULT 'BLOCKED',
+      attack_technique VARCHAR(32) DEFAULT NULL,
+      tactic VARCHAR(64) DEFAULT NULL,
       notes TEXT,
       blocked_at VARCHAR(64) NOT NULL
     ) ENGINE=InnoDB
@@ -145,6 +148,8 @@ export async function initDb() {
       payload TEXT,
       ml_score INT DEFAULT 5,
       threat_type VARCHAR(120) DEFAULT 'Valid Visitor',
+      attack_technique VARCHAR(32) DEFAULT NULL,
+      tactic VARCHAR(64) DEFAULT NULL,
       verdict VARCHAR(48) NOT NULL,
       created_at VARCHAR(64) NOT NULL
     ) ENGINE=InnoDB
@@ -171,6 +176,22 @@ export async function initDb() {
     ) ENGINE=InnoDB
   `);
 
+  // Safe schema migration for existing MySQL tables missing MITRE ATT&CK columns
+  async function ensureColumn(tableName, colName, colDef) {
+    const [cols] = await pool.execute(
+      `SELECT COUNT(*) AS count FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+      [MYSQL_DATABASE, tableName, colName]
+    );
+    if (cols[0].count === 0) {
+      await pool.query(`ALTER TABLE \`${tableName}\` ADD COLUMN \`${colName}\` ${colDef}`);
+    }
+  }
+  await ensureColumn('blocked_ips', 'attack_technique', 'VARCHAR(32) DEFAULT NULL');
+  await ensureColumn('blocked_ips', 'tactic', 'VARCHAR(64) DEFAULT NULL');
+  await ensureColumn('website_logs', 'attack_technique', 'VARCHAR(32) DEFAULT NULL');
+  await ensureColumn('website_logs', 'tactic', 'VARCHAR(64) DEFAULT NULL');
+
   // 4. Seed initial data if empty
   const [[adminCount]] = await pool.query('SELECT COUNT(*) AS count FROM admins');
   if (adminCount.count === 0) {
@@ -188,14 +209,14 @@ export async function initDb() {
   const [[blockedCount]] = await pool.query('SELECT COUNT(*) AS count FROM blocked_ips');
   if (blockedCount.count === 0) {
     const seedBlocked = [
-      ['185.220.101.45', 'aerotrail-travel.com', '/api/login', 'Brute Force', 'DE', 96, 'WAF-AUTH-09', 'n8n-auto', 'BLOCKED', 'Credential stuffing burst detected by XGBoost', '12:34 AM'],
-      ['91.132.147.202', 'aerotrail-travel.com', '/api/bookings', 'DDoS', 'NL', 98, 'RL-SYN-402', 'n8n-auto', 'BLOCKED', 'HTTP/2 flood mitigation via Firewall API', '12:34 AM'],
-      ['45.146.164.110', 'aerotrail-travel.com', '/wp-admin', 'Honeypot Probe', 'RU', 97, 'TRAP-WP-01', 'n8n-auto', 'BLOCKED', 'Unauthorized CMS exploit probe on travel portal', '12:34 AM'],
-      ['103.75.201.18', 'aerotrail-travel.com', '/.env', 'Secret File Probe', 'SG', 99, 'PRIV-01', 'n8n-auto', 'BLOCKED', 'Automated directory & secret recon probe', '13:34 AM'],
+      ['185.220.101.45', 'aerotrail-travel.com', '/api/login', 'Brute Force', 'DE', 96, 'WAF-AUTH-09', 'n8n-auto', 'BLOCKED', 'T1110', 'Credential Access', 'Credential stuffing burst detected by XGBoost', '12:34 AM'],
+      ['91.132.147.202', 'aerotrail-travel.com', '/api/bookings', 'DDoS', 'NL', 98, 'RL-SYN-402', 'n8n-auto', 'BLOCKED', 'T1498', 'Impact', 'HTTP/2 flood mitigation via Firewall API', '12:34 AM'],
+      ['45.146.164.110', 'aerotrail-travel.com', '/wp-admin', 'Honeypot Probe', 'RU', 97, 'TRAP-WP-01', 'n8n-auto', 'BLOCKED', 'T1595.003', 'Reconnaissance', 'Unauthorized CMS exploit probe on travel portal', '12:34 AM'],
+      ['103.75.201.18', 'aerotrail-travel.com', '/.env', 'Secret File Probe', 'SG', 99, 'PRIV-01', 'n8n-auto', 'BLOCKED', 'T1552', 'Credential Access', 'Automated directory & secret recon probe', '13:34 AM'],
     ];
     for (const row of seedBlocked) {
       await pool.execute(
-        'INSERT INTO blocked_ips (ip, host, path, attack_type, country, confidence, rule_id, source, status, notes, blocked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO blocked_ips (ip, host, path, attack_type, country, confidence, rule_id, source, status, attack_technique, tactic, notes, blocked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         row
       );
     }
@@ -221,12 +242,12 @@ export async function initDb() {
   if (logsCount.count === 0) {
     const now = new Date().toISOString();
     await pool.execute(
-      'INSERT INTO website_logs (ip, host, path, method, user_agent, payload, ml_score, threat_type, verdict, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      ['172.16.42.10', 'aerotrail-travel.com', '/home', 'GET', 'Mozilla/5.0 Chrome/131', '', 4, 'Valid Visitor', 'ALLOWED', now]
+      'INSERT INTO website_logs (ip, host, path, method, user_agent, payload, ml_score, threat_type, attack_technique, tactic, verdict, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ['172.16.42.10', 'aerotrail-travel.com', '/home', 'GET', 'Mozilla/5.0 Chrome/131', '', 4, 'Valid Visitor', null, null, 'ALLOWED', now]
     );
     await pool.execute(
-      'INSERT INTO website_logs (ip, host, path, method, user_agent, payload, ml_score, threat_type, verdict, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      ['185.220.101.45', 'aerotrail-travel.com', '/api/login', 'POST', 'python-requests/2.31', "admin' OR 1=1 --", 96, 'Brute Force / SQLi', 'HACKER_BLOCKED', now]
+      'INSERT INTO website_logs (ip, host, path, method, user_agent, payload, ml_score, threat_type, attack_technique, tactic, verdict, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ['185.220.101.45', 'aerotrail-travel.com', '/api/login', 'POST', 'python-requests/2.31', "admin' OR 1=1 --", 96, 'Brute Force / SQLi', 'T1190', 'Initial Access', 'HACKER_BLOCKED', now]
     );
   }
 
@@ -262,6 +283,43 @@ export async function initDb() {
     await pool.execute(
       `UPDATE ${table} SET host = 'aerotrail-travel.com' WHERE host IN ('mywebsite.com', 'test-site.org', 'api-service.net', 'internal-portal.io', 'backup-dev.net', 'aerotrail.local')`
     );
+  }
+
+  // Backfill MITRE ATT&CK tags on any pre-existing records missing them
+  const [untaggedBlocked] = await pool.query(
+    'SELECT id, attack_type, rule_id, path FROM blocked_ips WHERE attack_technique IS NULL'
+  );
+  for (const row of untaggedBlocked) {
+    const tag = mapDetectionToAttack({
+      threatType: row.attack_type,
+      ruleId: row.rule_id,
+      path: row.path,
+    });
+    if (tag.attackTechnique) {
+      await pool.execute(
+        'UPDATE blocked_ips SET attack_technique = ?, tactic = ? WHERE id = ?',
+        [tag.attackTechnique, tag.tactic, row.id]
+      );
+    }
+  }
+
+  const [untaggedLogs] = await pool.query(
+    "SELECT id, threat_type, path, payload, user_agent, verdict FROM website_logs WHERE attack_technique IS NULL AND verdict != 'ALLOWED'"
+  );
+  for (const row of untaggedLogs) {
+    const tag = mapDetectionToAttack({
+      threatType: row.threat_type,
+      path: row.path,
+      payload: row.payload,
+      userAgent: row.user_agent,
+      verdict: row.verdict,
+    });
+    if (tag.attackTechnique) {
+      await pool.execute(
+        'UPDATE website_logs SET attack_technique = ?, tactic = ? WHERE id = ?',
+        [tag.attackTechnique, tag.tactic, row.id]
+      );
+    }
   }
 
   return pool;

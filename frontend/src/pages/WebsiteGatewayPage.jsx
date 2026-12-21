@@ -510,10 +510,20 @@ export default function WebsiteGatewayPage({
                 <span className="status-chip high">403 BLOCKED</span>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
                 <div className="ml-mini-tile">
                   <div className="ml-mini-top"><span>Threat Type</span></div>
                   <div style={{ fontSize: 13, fontWeight: 600, color: '#fca5a5' }}>{gateResult.threatType || 'Intrusion'}</div>
+                </div>
+                <div className="ml-mini-tile">
+                  <div className="ml-mini-top"><span>MITRE ATT&amp;CK</span></div>
+                  <div style={{ fontSize: 12, fontWeight: 600 }}>
+                    {gateResult.attackTechnique ? (
+                      <span className="attack-pill critical">{gateResult.attackTechnique}</span>
+                    ) : (
+                      <span style={{ color: 'var(--text-muted)' }}>—</span>
+                    )}
+                  </div>
                 </div>
                 <div className="ml-mini-tile">
                   <div className="ml-mini-top"><span>ML Risk Score</span></div>
@@ -568,6 +578,7 @@ export default function WebsiteGatewayPage({
                   <th>Visitor IP</th>
                   <th>Request</th>
                   <th>Classification</th>
+                  <th>ATT&amp;CK</th>
                   <th>Risk</th>
                   <th>Verdict</th>
                 </tr>
@@ -581,6 +592,13 @@ export default function WebsiteGatewayPage({
                       <span style={{ color: '#eab308' }}>{log.path}</span>
                     </td>
                     <td>{log.threat_type}</td>
+                    <td>
+                      {log.attack_technique ? (
+                        <span className="attack-pill" title={log.tactic || ''}>{log.attack_technique}</span>
+                      ) : (
+                        <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>—</span>
+                      )}
+                    </td>
                     <td style={{ fontFamily: 'var(--font-mono)' }}>{log.ml_score}%</td>
                     <td>
                       <span

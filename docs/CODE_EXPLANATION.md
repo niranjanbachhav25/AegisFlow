@@ -39,6 +39,10 @@ User / Attacker
 - Creates 8 tables automatically on startup: `blocked_ips`, `whitelist_ips`, `traffic_logs`, `incidents`, `audit_logs`, `settings`, `admins`, and `admin_sessions`.
 - Seeds default SOC Admin (`username: admin`, `password: Admin@123`) hashed with Node's built-in `scrypt` + random 16-byte salt.
 
+### `backend/api/mitreAttack.js` — MITRE ATT&CK Tagging & Heatmap Aggregator
+- Maps every non-benign detection to an Enterprise ATT&CK Technique & Tactic (`T1190`, `T1110`, `T1595`, `T1595.003`, `T1552`, `T1083`, `T1059`, `T1505`, `T1071`, `T1498`, `T1499`).
+- Provides `buildAttackMatrix()` for `GET /api/mitre/matrix`. Full details are documented in [`docs/MITRE_ATTACK_TAGGING.md`](./MITRE_ATTACK_TAGGING.md).
+
 ### `backend/api/detector.js` — Detection Helper & Nginx Log Parser
 - `parseNginxLine(rawLine)`: Parses standard Nginx combined log lines into `ip`, `method`, `path`, `statusCode`, and `bytesSent`.
 - `fallbackThreatScore(...)`: Fast pattern check for SQL injection, XSS, `/wp-admin` honeypot probes, brute-force logins, and DDoS bursts if Flask is offline.
@@ -86,6 +90,7 @@ User / Attacker
 - `DashboardPage.jsx`: Main SOC Command Center with Threat Globe, live 4-card KPI grid, Firewall Feed, and ML Confidence bars.
 - `WebsiteGatewayPage.jsx`: Interactive Traffic Simulator + Nginx Raw Log Parser showing 3-tier `ALLOWED` / `CHALLENGE_CAPTCHA` / `BLOCKED` verdicts.
 - `ThreatsPage.jsx` & `ThreatSourcesPage.jsx`: Incident triage filter (`High`, `Medium`, `Low`) and attacker origin IP intelligence.
+- `MitreAttackPage.jsx`: Interactive MITRE ATT&CK Matrix, tactic coverage heatmap, technique detail intelligence card, and tagged detections feed.
 - `FirewallPage.jsx`: Edge WAF rules table and 3-tier auto-remediation status.
 - `MLDetectionPage.jsx`: XGBoost `model.pkl` accuracy, per-class F1 scores, and auto-block threshold slider.
 - `TrafficPage.jsx`: Nginx HTTP endpoint RPS and latency breakdown.

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initDb, getPool, hashPassword, verifyPassword } from './db.js';
 import { analyzeRequest, parseNginxLine } from './detector.js';
+import { buildAttackMatrix, mapDetectionToAttack, TECHNIQUE_MAP } from './mitreAttack.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const METRICS_FILE = path.resolve(__dirname, '..', 'ml_service', 'model_metrics.json');
@@ -62,6 +63,9 @@ function formatRow(r) {
     rule: r.rule_id,
     source: r.source,
     status: r.status,
+    attackTechnique: r.attack_technique || null,
+    techniqueName: r.attack_technique ? (TECHNIQUE_MAP[r.attack_technique]?.name || r.attack_technique) : null,
+    tactic: r.tactic || null,
     notes: r.notes || '',
     time: r.blocked_at,
   };
@@ -127,10 +131,25 @@ async function evaluateAndPersistVisit(input, fallbackIp = '203.0.113.25') {
   );
   const existingBlock = blockedRows[0];
   if (existingBlock) {
+    const existingTag = existingBlock.attack_technique
+      ? {
+          attackTechnique: existingBlock.attack_technique,
+          techniqueName: TECHNIQUE_MAP[existingBlock.attack_technique]?.name || existingBlock.attack_technique,
+          tactic: existingBlock.tactic || TECHNIQUE_MAP[existingBlock.attack_technique]?.tactic || null,
+        }
+      : mapDetectionToAttack({
+          threatType: existingBlock.attack_type,
+          ruleId: existingBlock.rule_id,
+          path: existingBlock.path || pathVal,
+          payload,
+          userAgent,
+          verdict: 'IP_ALREADY_BLOCKED',
+        });
+
     const [logRes] = await pool.execute(
-      `INSERT INTO website_logs (ip, host, path, method, user_agent, payload, ml_score, threat_type, verdict, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'IP_ALREADY_BLOCKED', ?)`,
-      [ip, host, pathVal, method, userAgent, payload, 99, existingBlock.attack_type, nowIso]
+      `INSERT INTO website_logs (ip, host, path, method, user_agent, payload, ml_score, threat_type, attack_technique, tactic, verdict, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'IP_ALREADY_BLOCKED', ?)`,
+      [ip, host, pathVal, method, userAgent, payload, 99, existingBlock.attack_type, existingTag.attackTechnique, existingTag.tactic, nowIso]
     );
     const [[log]] = await pool.execute('SELECT * FROM website_logs WHERE id = ?', [logRes.insertId]);
     return {
@@ -141,6 +160,9 @@ async function evaluateAndPersistVisit(input, fallbackIp = '203.0.113.25') {
         verdict: 'IP_ALREADY_BLOCKED',
         mlScore: 99,
         threatType: existingBlock.attack_type,
+        attackTechnique: existingTag.attackTechnique,
+        techniqueName: existingTag.techniqueName,
+        tactic: existingTag.tactic,
         ruleId: existingBlock.rule_id,
         engine: 'MySQL Firewall Cache',
         message: `Access Denied: IP ${ip} is already blocked in MySQL firewall.`,
@@ -157,10 +179,14 @@ async function evaluateAndPersistVisit(input, fallbackIp = '203.0.113.25') {
 
   // 3. 3-Tier Graduated Response
   if (analysis.score > settings.highRiskThreshold) {
+    const tag = analysis.attackTechnique
+      ? { attackTechnique: analysis.attackTechnique, techniqueName: analysis.techniqueName, tactic: analysis.tactic }
+      : mapDetectionToAttack({ threatType: analysis.threatType, ruleId: analysis.ruleId, path: pathVal, payload, userAgent, verdict: 'HACKER_BLOCKED' });
+
     const [logRes] = await pool.execute(
-      `INSERT INTO website_logs (ip, host, path, method, user_agent, payload, ml_score, threat_type, verdict, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'HACKER_BLOCKED', ?)`,
-      [ip, host, pathVal, method, userAgent, payload, analysis.score, analysis.threatType, nowIso]
+      `INSERT INTO website_logs (ip, host, path, method, user_agent, payload, ml_score, threat_type, attack_technique, tactic, verdict, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'HACKER_BLOCKED', ?)`,
+      [ip, host, pathVal, method, userAgent, payload, analysis.score, analysis.threatType, tag.attackTechnique, tag.tactic, nowIso]
     );
     const [[log]] = await pool.execute('SELECT * FROM website_logs WHERE id = ?', [logRes.insertId]);
 
@@ -175,25 +201,25 @@ async function evaluateAndPersistVisit(input, fallbackIp = '203.0.113.25') {
       if (prev) {
         await pool.execute(
           `UPDATE blocked_ips
-           SET host = ?, path = ?, attack_type = ?, confidence = ?, rule_id = ?, source = 'n8n-auto', status = 'BLOCKED', notes = ?, blocked_at = ?
+           SET host = ?, path = ?, attack_type = ?, confidence = ?, rule_id = ?, source = 'n8n-auto', status = 'BLOCKED', attack_technique = ?, tactic = ?, notes = ?, blocked_at = ?
            WHERE id = ?`,
-          [host, pathVal, analysis.threatType, analysis.score, analysis.ruleId, noteText, timeStr, prev.id]
+          [host, pathVal, analysis.threatType, analysis.score, analysis.ruleId, tag.attackTechnique, tag.tactic, noteText, timeStr, prev.id]
         );
       } else {
         await pool.execute(
-          `INSERT INTO blocked_ips (ip, host, path, attack_type, country, confidence, rule_id, source, status, notes, blocked_at)
-           VALUES (?, ?, ?, ?, 'DETECTED', ?, ?, 'n8n-auto', 'BLOCKED', ?, ?)`,
-          [ip, host, pathVal, analysis.threatType, analysis.score, analysis.ruleId, noteText, timeStr]
+          `INSERT INTO blocked_ips (ip, host, path, attack_type, country, confidence, rule_id, source, status, attack_technique, tactic, notes, blocked_at)
+           VALUES (?, ?, ?, ?, 'DETECTED', ?, ?, 'n8n-auto', 'BLOCKED', ?, ?, ?, ?)`,
+          [ip, host, pathVal, analysis.threatType, analysis.score, analysis.ruleId, tag.attackTechnique, tag.tactic, noteText, timeStr]
         );
       }
       autoBlocked = true;
-      await logAudit('n8n-auto', 'AUTO_BLOCK', ip, `${analysis.threatType} on ${host}${pathVal} (${analysis.score}%)`);
+      await logAudit('n8n-auto', 'AUTO_BLOCK', ip, `${analysis.threatType} [${tag.attackTechnique || 'UNMAPPED'}] on ${host}${pathVal} (${analysis.score}%)`);
     }
 
     const alertTitle = `${analysis.threatType} Detected`;
     const alertMsg = autoBlocked
-      ? `SECURITY ALERT: Hacker attempt from ${ip} on ${host}${pathVal} scored ${analysis.score}% (> ${settings.highRiskThreshold}%) and IP was auto-blocked in MySQL.`
-      : `SECURITY ALERT: High-risk request from ${ip} was blocked (${whitelisted ? 'Whitelisted IP' : 'Auto-block disabled'}).`;
+      ? `SECURITY ALERT: Hacker attempt from ${ip} on ${host}${pathVal} scored ${analysis.score}% (> ${settings.highRiskThreshold}%) [${tag.attackTechnique} • ${tag.tactic}] and IP was auto-blocked in MySQL.`
+      : `SECURITY ALERT: High-risk request from ${ip} [${tag.attackTechnique} • ${tag.tactic}] was blocked (${whitelisted ? 'Whitelisted IP' : 'Auto-block disabled'}).`;
 
     const [alertRes] = await pool.execute(
       `INSERT INTO security_alerts (ip, host, path, severity, title, message, acknowledged, created_at)
@@ -212,6 +238,9 @@ async function evaluateAndPersistVisit(input, fallbackIp = '203.0.113.25') {
         verdict: 'HACKER_BLOCKED',
         mlScore: analysis.score,
         threatType: analysis.threatType,
+        attackTechnique: tag.attackTechnique,
+        techniqueName: tag.techniqueName,
+        tactic: tag.tactic,
         ruleId: analysis.ruleId,
         engine: analysis.engine,
         message: alertMsg,
@@ -222,10 +251,14 @@ async function evaluateAndPersistVisit(input, fallbackIp = '203.0.113.25') {
   }
 
   if (analysis.score >= settings.suspiciousThreshold) {
+    const tag = analysis.attackTechnique
+      ? { attackTechnique: analysis.attackTechnique, techniqueName: analysis.techniqueName, tactic: analysis.tactic }
+      : mapDetectionToAttack({ threatType: analysis.threatType, ruleId: analysis.ruleId, path: pathVal, payload, userAgent, verdict: 'CHALLENGE_CAPTCHA' });
+
     const [logRes] = await pool.execute(
-      `INSERT INTO website_logs (ip, host, path, method, user_agent, payload, ml_score, threat_type, verdict, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'CHALLENGE_CAPTCHA', ?)`,
-      [ip, host, pathVal, method, userAgent, payload, analysis.score, analysis.threatType, nowIso]
+      `INSERT INTO website_logs (ip, host, path, method, user_agent, payload, ml_score, threat_type, attack_technique, tactic, verdict, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CHALLENGE_CAPTCHA', ?)`,
+      [ip, host, pathVal, method, userAgent, payload, analysis.score, analysis.threatType, tag.attackTechnique, tag.tactic, nowIso]
     );
     const [[log]] = await pool.execute('SELECT * FROM website_logs WHERE id = ?', [logRes.insertId]);
 
@@ -237,7 +270,7 @@ async function evaluateAndPersistVisit(input, fallbackIp = '203.0.113.25') {
         host,
         pathVal,
         `Suspicious Activity (${analysis.score}%)`,
-        `Graduated Response: ${ip} triggered CAPTCHA challenge on ${host}${pathVal} without permanent ban.`,
+        `Graduated Response: ${ip} triggered CAPTCHA challenge on ${host}${pathVal} [${tag.attackTechnique} • ${tag.tactic}] without permanent ban.`,
         nowIso,
       ]
     );
@@ -251,9 +284,12 @@ async function evaluateAndPersistVisit(input, fallbackIp = '203.0.113.25') {
         verdict: 'CHALLENGE_CAPTCHA',
         mlScore: analysis.score,
         threatType: analysis.threatType,
+        attackTechnique: tag.attackTechnique,
+        techniqueName: tag.techniqueName,
+        tactic: tag.tactic,
         ruleId: analysis.ruleId,
         engine: analysis.engine,
-        message: `Suspicious Traffic (${analysis.score}%): CAPTCHA verification required for ${ip} (Graduated Response — no permanent IP ban).`,
+        message: `Suspicious Traffic (${analysis.score}%): CAPTCHA verification required for ${ip} [${tag.attackTechnique}] (Graduated Response — no permanent IP ban).`,
         alert,
         log,
       },
@@ -261,8 +297,8 @@ async function evaluateAndPersistVisit(input, fallbackIp = '203.0.113.25') {
   }
 
   const [logRes] = await pool.execute(
-    `INSERT INTO website_logs (ip, host, path, method, user_agent, payload, ml_score, threat_type, verdict, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'Valid Visitor', 'ALLOWED', ?)`,
+    `INSERT INTO website_logs (ip, host, path, method, user_agent, payload, ml_score, threat_type, attack_technique, tactic, verdict, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'Valid Visitor', NULL, NULL, 'ALLOWED', ?)`,
     [ip, host, pathVal, method, userAgent, payload, analysis.score, nowIso]
   );
   const [[log]] = await pool.execute('SELECT * FROM website_logs WHERE id = ?', [logRes.insertId]);
@@ -274,6 +310,9 @@ async function evaluateAndPersistVisit(input, fallbackIp = '203.0.113.25') {
       verdict: 'ALLOWED',
       mlScore: analysis.score,
       threatType: 'Valid Visitor',
+      attackTechnique: null,
+      techniqueName: null,
+      tactic: null,
       ruleId: analysis.ruleId,
       engine: analysis.engine,
       message: `Valid user verified (${ip}, score ${analysis.score}%) — Granted entry to ${host}${pathVal}.`,
@@ -420,6 +459,14 @@ async function startServer() {
         return sendJson(res, 200, { ok: true, metrics: readModelMetrics() });
       }
 
+      // MITRE ATT&CK Matrix & Tactic Coverage Heatmap endpoint
+      if (req.method === 'GET' && pathname === '/api/mitre/matrix') {
+        const [websiteLogs] = await pool.query('SELECT * FROM website_logs ORDER BY id DESC LIMIT 500');
+        const [blockedIps] = await pool.query('SELECT * FROM blocked_ips ORDER BY id DESC');
+        const matrix = buildAttackMatrix({ websiteLogs, blockedIps });
+        return sendJson(res, 200, { ok: true, ...matrix });
+      }
+
       // Settings endpoints
       if (req.method === 'GET' && pathname === '/api/settings') {
         return sendJson(res, 200, { settings: await getSettings() });
@@ -479,6 +526,8 @@ async function startServer() {
             verdict: evalRes.body.verdict,
             mlScore: evalRes.body.mlScore,
             threatType: evalRes.body.threatType,
+            attackTechnique: evalRes.body.attackTechnique || null,
+            tactic: evalRes.body.tactic || null,
             allowed: evalRes.body.allowed,
           });
         }
@@ -498,13 +547,16 @@ async function startServer() {
         const threatType = String(body.threatType || 'Valid Visitor').trim();
         const ruleId = String(body.ruleId || 'N8N-SOAR-01').trim();
         const verdict = String(body.verdict || (mlScore > settings.highRiskThreshold ? 'HACKER_BLOCKED' : mlScore >= settings.suspiciousThreshold ? 'CHALLENGE_CAPTCHA' : 'ALLOWED')).trim();
+        const tag = body.attackTechnique
+          ? { attackTechnique: String(body.attackTechnique).trim(), tactic: String(body.tactic || TECHNIQUE_MAP[body.attackTechnique]?.tactic || 'Reconnaissance').trim() }
+          : mapDetectionToAttack({ threatType, ruleId, path: pathVal, userAgent, verdict });
         const nowIso = new Date().toISOString();
         const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
         const [logRes] = await pool.execute(
-          `INSERT INTO website_logs (ip, host, path, method, user_agent, payload, ml_score, threat_type, verdict, created_at)
-           VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, ?)`,
-          [ip, host, pathVal, method, userAgent, mlScore, threatType, verdict, nowIso]
+          `INSERT INTO website_logs (ip, host, path, method, user_agent, payload, ml_score, threat_type, attack_technique, tactic, verdict, created_at)
+           VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?)`,
+          [ip, host, pathVal, method, userAgent, mlScore, threatType, tag.attackTechnique, tag.tactic, verdict, nowIso]
         );
         const [[log]] = await pool.execute('SELECT * FROM website_logs WHERE id = ?', [logRes.insertId]);
 
@@ -516,33 +568,33 @@ async function startServer() {
             const noteText = `Blocked via n8n (${ruleId}: ${pathVal})`;
             if (prevRows[0]) {
               await pool.execute(
-                `UPDATE blocked_ips SET host = ?, path = ?, attack_type = ?, confidence = ?, rule_id = ?, source = 'n8n-auto', status = 'BLOCKED', notes = ?, blocked_at = ? WHERE id = ?`,
-                [host, pathVal, threatType, mlScore, ruleId, noteText, timeStr, prevRows[0].id]
+                `UPDATE blocked_ips SET host = ?, path = ?, attack_type = ?, confidence = ?, rule_id = ?, source = 'n8n-auto', status = 'BLOCKED', attack_technique = ?, tactic = ?, notes = ?, blocked_at = ? WHERE id = ?`,
+                [host, pathVal, threatType, mlScore, ruleId, tag.attackTechnique, tag.tactic, noteText, timeStr, prevRows[0].id]
               );
             } else {
               await pool.execute(
-                `INSERT INTO blocked_ips (ip, host, path, attack_type, country, confidence, rule_id, source, status, notes, blocked_at)
-                 VALUES (?, ?, ?, ?, 'DETECTED', ?, ?, 'n8n-auto', 'BLOCKED', ?, ?)`,
-                [ip, host, pathVal, threatType, mlScore, ruleId, noteText, timeStr]
+                `INSERT INTO blocked_ips (ip, host, path, attack_type, country, confidence, rule_id, source, status, attack_technique, tactic, notes, blocked_at)
+                 VALUES (?, ?, ?, ?, 'DETECTED', ?, ?, 'n8n-auto', 'BLOCKED', ?, ?, ?, ?)`,
+                [ip, host, pathVal, threatType, mlScore, ruleId, tag.attackTechnique, tag.tactic, noteText, timeStr]
               );
             }
             autoBlocked = true;
-            await logAudit('n8n-auto', 'AUTO_BLOCK', ip, `${threatType} on ${host}${pathVal} (${mlScore}%)`);
+            await logAudit('n8n-auto', 'AUTO_BLOCK', ip, `${threatType} [${tag.attackTechnique || 'UNMAPPED'}] on ${host}${pathVal} (${mlScore}%)`);
           }
           await pool.execute(
             `INSERT INTO security_alerts (ip, host, path, severity, title, message, acknowledged, created_at)
              VALUES (?, ?, ?, 'High', ?, ?, 0, ?)`,
-            [ip, host, pathVal, `${threatType} (n8n)`, `n8n SOAR blocked ${ip} on ${host}${pathVal} (${mlScore}%).`, nowIso]
+            [ip, host, pathVal, `${threatType} (n8n)`, `n8n SOAR blocked ${ip} on ${host}${pathVal} (${mlScore}%) [${tag.attackTechnique}].`, nowIso]
           );
         } else if (verdict === 'CHALLENGE_CAPTCHA') {
           await pool.execute(
             `INSERT INTO security_alerts (ip, host, path, severity, title, message, acknowledged, created_at)
              VALUES (?, ?, ?, 'Medium', ?, ?, 0, ?)`,
-            [ip, host, pathVal, `Suspicious Activity (${mlScore}%)`, `n8n logged challenge for ${ip} on ${host}${pathVal}.`, nowIso]
+            [ip, host, pathVal, `Suspicious Activity (${mlScore}%)`, `n8n logged challenge for ${ip} on ${host}${pathVal} [${tag.attackTechnique}].`, nowIso]
           );
         }
 
-        return sendJson(res, 200, { ok: true, autoBlocked, verdict, log });
+        return sendJson(res, 200, { ok: true, autoBlocked, verdict, attackTechnique: tag.attackTechnique, tactic: tag.tactic, log });
       }
 
       if (req.method === 'GET' && pathname === '/api/gateway/logs') {
@@ -688,6 +740,9 @@ async function startServer() {
         const ruleId = String(body.rule || 'ADMIN-WAF-01').trim();
         const notes = String(body.notes || '').trim();
         const timeStr = body.time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const tag = body.attackTechnique
+          ? { attackTechnique: String(body.attackTechnique).trim(), tactic: String(body.tactic || TECHNIQUE_MAP[body.attackTechnique]?.tactic || 'Initial Access').trim() }
+          : mapDetectionToAttack({ threatType: attackType, ruleId, path: pathVal });
 
         const [prevRows] = await pool.execute('SELECT * FROM blocked_ips WHERE ip = ? LIMIT 1', [ip]);
         const existing = prevRows[0];
@@ -695,24 +750,24 @@ async function startServer() {
         if (existing) {
           await pool.execute(
             `UPDATE blocked_ips
-             SET host = ?, path = ?, attack_type = ?, country = ?, confidence = ?, rule_id = ?, source = ?, status = 'BLOCKED', notes = ?, blocked_at = ?
+             SET host = ?, path = ?, attack_type = ?, country = ?, confidence = ?, rule_id = ?, source = ?, status = 'BLOCKED', attack_technique = ?, tactic = ?, notes = ?, blocked_at = ?
              WHERE id = ?`,
-            [host, pathVal, attackType, country, confidence, ruleId, source, notes, timeStr, existing.id]
+            [host, pathVal, attackType, country, confidence, ruleId, source, tag.attackTechnique, tag.tactic, notes, timeStr, existing.id]
           );
           const [[row]] = await pool.execute('SELECT * FROM blocked_ips WHERE id = ?', [existing.id]);
           saved = row;
         } else {
           const [result] = await pool.execute(
-            `INSERT INTO blocked_ips (ip, host, path, attack_type, country, confidence, rule_id, source, status, notes, blocked_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'BLOCKED', ?, ?)`,
-            [ip, host, pathVal, attackType, country, confidence, ruleId, source, notes, timeStr]
+            `INSERT INTO blocked_ips (ip, host, path, attack_type, country, confidence, rule_id, source, status, attack_technique, tactic, notes, blocked_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'BLOCKED', ?, ?, ?, ?)`,
+            [ip, host, pathVal, attackType, country, confidence, ruleId, source, tag.attackTechnique, tag.tactic, notes, timeStr]
           );
           const [[row]] = await pool.execute('SELECT * FROM blocked_ips WHERE id = ?', [result.insertId]);
           saved = row;
         }
 
         const actorLabel = source === 'n8n-auto' ? 'n8n-auto' : `${admin.name} (${admin.username})`;
-        await logAudit(actorLabel, 'BLOCK_IP', ip, `${attackType} on ${host}${pathVal} (${ruleId})`);
+        await logAudit(actorLabel, 'BLOCK_IP', ip, `${attackType} [${tag.attackTechnique || 'UNMAPPED'}] on ${host}${pathVal} (${ruleId})`);
         return sendJson(res, 201, { item: formatRow(saved) });
       }
 

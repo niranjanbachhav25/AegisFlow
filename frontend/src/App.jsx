@@ -10,6 +10,7 @@ import { getStoredAdminToken, setStoredAdminToken, socApi } from './api/socApi';
 import DashboardPage from './pages/DashboardPage';
 import WebsiteGatewayPage from './pages/WebsiteGatewayPage';
 import ThreatsPage from './pages/ThreatsPage';
+import MitreAttackPage from './pages/MitreAttackPage';
 import FirewallPage from './pages/FirewallPage';
 import MLDetectionPage from './pages/MLDetectionPage';
 import ThreatSourcesPage from './pages/ThreatSourcesPage';
@@ -263,6 +264,8 @@ export default function App() {
         );
       case 'threats':
         return <ThreatsPage searchQuery={searchQuery} />;
+      case 'mitre':
+        return <MitreAttackPage feed={feed} searchQuery={searchQuery} onNavigate={setActivePage} />;
       case 'firewall':
         return <FirewallPage feed={feed} onTriggerAutoBlock={handleTriggerAutoBlock} />;
       case 'ml':
@@ -322,6 +325,7 @@ export default function App() {
         <Topbar
           targetDomain={targetDomain}
           adminUser={adminUser}
+          dbOnline={dbOnline}
           onNavigate={(page) => {
             setActivePage(page);
             setMobileMenuOpen(false);
@@ -425,6 +429,20 @@ export default function App() {
                   {inspectedItem.confidence || 96}%
                 </div>
               </div>
+              {inspectedItem.attackTechnique && (
+                <div className="ml-mini-tile" style={{ gridColumn: '1 / -1' }}>
+                  <div className="ml-mini-top"><span>MITRE ATT&amp;CK Mapping</span></div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2, flexWrap: 'wrap' }}>
+                    <span className="attack-pill">{inspectedItem.attackTechnique}</span>
+                    <span style={{ fontSize: 12.5, color: '#eef8fa', fontWeight: 600 }}>
+                      {inspectedItem.techniqueName || inspectedItem.attackTechnique}
+                    </span>
+                    {inspectedItem.tactic && (
+                      <span className="delta-pill cyan">{inspectedItem.tactic}</span>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
             {inspectedItem.notes && (

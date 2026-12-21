@@ -34,6 +34,7 @@ export const socApi = {
   getHealth: () => request('/api/health'),
   getLiveAnalytics: () => request('/api/analytics/live'),
   getMlMetrics: () => request('/api/ml/metrics'),
+  getMitreMatrix: () => request('/api/mitre/matrix'),
 
   // Admin Auth
   loginAdmin: (username, password) =>

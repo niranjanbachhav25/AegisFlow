@@ -8,9 +8,9 @@
     "dummy": "node dummy_site/server.js",
     "nginx-watch": "node api/nginxWatcher.js",
     "bot-demo": "node scripts/demo_bot_attack.mjs",
-    "nginx-start": "C:\\nginx-1.30.6\\nginx.exe -p C:\\nginx-1.30.6 -c C:\\Users\\DNYANESHWARI\\Desktop\\NAeigsFlow\\backend\\nginx\\nginx.conf",
-    "nginx-stop": "C:\\nginx-1.30.6\\nginx.exe -p C:\\nginx-1.30.6 -c C:\\Users\\DNYANESHWARI\\Desktop\\NAeigsFlow\\backend\\nginx\\nginx.conf -s quit",
-    "n8n": "C:\\n8n\\node_modules\\.bin\\n8n.cmd start",
+    "nginx-start": "C:\\nginx-1.30.9\\nginx.exe -p C:\\nginx-1.30.9 -c C:\\Users\\darsh_2i4shna\\OneDrive\\Desktop\\AegisFlow\\backend\\nginx\\nginx.conf",
+    "nginx-stop": "C:\\nginx-1.30.9\\nginx.exe -p C:\\nginx-1.30.9 -c C:\\Users\\darsh_2i4shna\\OneDrive\\Desktop\\AegisFlow\\backend\\nginx\\nginx.conf -s quit",
+    "n8n": "npx.cmd n8n",
     "ml": "python ml_service/app.py",
     "train": "python ml_service/train_xgboost.py"
   },
