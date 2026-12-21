@@ -1,36 +1,56 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertTriangle, ShieldAlert, CheckCircle2, Zap } from 'lucide-react';
 import Card3D from '../components/Card3D';
 import Scene3DWidget from '../components/Scene3DWidget';
-import { INCIDENTS_DATA } from '../data/socData';
+import { socApi } from '../api/socApi';
 
 export default function ThreatsPage({ searchQuery }) {
   const [severityFilter, setSeverityFilter] = useState('All');
-  const [incidents, setIncidents] = useState(INCIDENTS_DATA);
+  const [alerts, setAlerts] = useState([]);
 
-  const filtered = incidents.filter((inc) => {
-    const matchesSev = severityFilter === 'All' || inc.severity === severityFilter;
+  const loadAlerts = () => {
+    socApi
+      .getGatewayLogs()
+      .then((res) => {
+        if (Array.isArray(res?.alerts)) setAlerts(res.alerts);
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadAlerts();
+  }, []);
+
+  const filtered = alerts.filter((inc) => {
+    const sev = inc.severity || 'High';
+    const matchesSev = severityFilter === 'All' || sev === severityFilter;
     const q = searchQuery.toLowerCase().trim();
     const matchesQ =
       !q ||
-      inc.title.toLowerCase().includes(q) ||
-      inc.target.toLowerCase().includes(q) ||
-      inc.sourceIp.includes(q);
+      String(inc.title || '').toLowerCase().includes(q) ||
+      String(inc.host || '').toLowerCase().includes(q) ||
+      String(inc.ip || '').includes(q);
     return matchesSev && matchesQ;
   });
 
-  const handleMitigate = (id) => {
-    setIncidents((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, status: 'Auto-Mitigated' } : item))
-    );
+  const handleAckAll = async () => {
+    try {
+      await socApi.acknowledgeAlerts();
+      loadAlerts();
+    } catch {
+      // ignore
+    }
   };
+
+  const activeCount = alerts.filter((a) => !a.acknowledged).length;
+  const mitigatedCount = alerts.filter((a) => a.acknowledged).length;
 
   return (
     <div className="page-stage-3d">
       <div className="page-header-row">
         <div>
           <h1 className="page-title">Threats &amp; Incidents</h1>
-          <p className="page-subtitle">Real-time 3D Threat Vector Correlation &amp; Incident Triage</p>
+          <p className="page-subtitle">Real-time MySQL Security Alerts &amp; Incident Triage</p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           {['All', 'High', 'Medium', 'Low'].map((sev) => (
@@ -43,6 +63,9 @@ export default function ThreatsPage({ searchQuery }) {
               {sev}
             </button>
           ))}
+          <button type="button" className="btn-3d" onClick={handleAckAll}>
+            Acknowledge All
+          </button>
         </div>
       </div>
 
@@ -52,91 +75,79 @@ export default function ThreatsPage({ searchQuery }) {
             <Scene3DWidget mode="threats" height="100%" />
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-secondary)', marginTop: 10 }}>
-            <span>Active Vector Rings: DDoS / Brute Force / SQLi</span>
+            <span>Synced from MySQL security_alerts</span>
             <span style={{ color: '#22e6f5', fontFamily: 'var(--font-mono)' }}>LIVE TELEMETRY</span>
           </div>
         </Card3D>
 
         <div className="kpi-2x2-grid">
-          <Card3D title="Active Triage">
+          <Card3D title="Active Unread">
             <div className="kpi-footer">
-              <span className="kpi-value">
-                {incidents.filter((i) => i.status === 'Active Triage').length}
-              </span>
+              <span className="kpi-value">{activeCount}</span>
               <AlertTriangle size={20} color="#ef4444" />
             </div>
           </Card3D>
-          <Card3D title="Auto-Mitigated">
+          <Card3D title="Acknowledged">
             <div className="kpi-footer">
-              <span className="kpi-value">
-                {incidents.filter((i) => i.status === 'Auto-Mitigated').length}
-              </span>
+              <span className="kpi-value">{mitigatedCount}</span>
               <CheckCircle2 size={20} color="#10b981" />
             </div>
           </Card3D>
-          <Card3D title="Mean Time to Block">
+          <Card3D title="Total Alerts">
             <div className="kpi-footer">
-              <span className="kpi-value">180ms</span>
+              <span className="kpi-value">{alerts.length}</span>
               <Zap size={20} color="#22e6f5" />
             </div>
           </Card3D>
-          <Card3D title="Peak Risk Score">
+          <Card3D title="High Severity">
             <div className="kpi-footer">
-              <span className="kpi-value">98.2%</span>
+              <span className="kpi-value">{alerts.filter((a) => a.severity === 'High').length}</span>
               <ShieldAlert size={20} color="#f59e0b" />
             </div>
           </Card3D>
         </div>
       </div>
 
-      <Card3D title="Incident Queue" disableTilt>
+      <Card3D title="Live MySQL Incident Queue">
         <table className="data-table">
           <thead>
             <tr>
               <th>ID</th>
-              <th>Incident</th>
+              <th>Alert Title</th>
               <th>Target</th>
               <th>Source IP</th>
-              <th>Vector</th>
-              <th>ML Score</th>
+              <th>Details</th>
               <th>Severity</th>
               <th>Status</th>
-              <th>Action</th>
             </tr>
           </thead>
           <tbody>
             {filtered.map((inc) => (
               <tr key={inc.id}>
-                <td style={{ fontFamily: 'var(--font-mono)', color: '#22e6f5' }}>{inc.id}</td>
+                <td style={{ fontFamily: 'var(--font-mono)', color: '#22e6f5' }}>INC-{inc.id}</td>
                 <td style={{ fontWeight: 500 }}>{inc.title}</td>
-                <td style={{ color: '#eab308' }}>{inc.target}</td>
-                <td style={{ fontFamily: 'var(--font-mono)' }}>{inc.sourceIp}</td>
-                <td>{inc.vector}</td>
-                <td style={{ fontFamily: 'var(--font-mono)' }}>{inc.mlScore}</td>
-                <td>
-                  <span className={`status-chip ${inc.severity.toLowerCase()}`}>{inc.severity}</span>
+                <td style={{ color: '#eab308' }}>{inc.host}{inc.path}</td>
+                <td style={{ fontFamily: 'var(--font-mono)' }}>{inc.ip}</td>
+                <td style={{ color: 'var(--text-secondary)', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {inc.message}
                 </td>
                 <td>
-                  <span className={`status-chip ${inc.status === 'Auto-Mitigated' ? 'blocked' : 'high'}`}>
-                    {inc.status}
+                  <span className={`status-chip ${(inc.severity || 'high').toLowerCase()}`}>{inc.severity || 'High'}</span>
+                </td>
+                <td>
+                  <span className={`status-chip ${inc.acknowledged ? 'blocked' : 'high'}`}>
+                    {inc.acknowledged ? 'Acknowledged' : 'Active'}
                   </span>
-                </td>
-                <td>
-                  {inc.status !== 'Auto-Mitigated' ? (
-                    <button
-                      type="button"
-                      className="btn-3d"
-                      style={{ padding: '4px 10px', fontSize: 11.5 }}
-                      onClick={() => handleMitigate(inc.id)}
-                    >
-                      Block IP
-                    </button>
-                  ) : (
-                    <span style={{ fontSize: 11.5, color: '#34d399' }}>Mitigated</span>
-                  )}
                 </td>
               </tr>
             ))}
+            {filtered.length === 0 && (
+              <tr>
+                <td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 20 }}>
+                  No real incidents recorded in MySQL yet.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </Card3D>

@@ -1,14 +1,18 @@
 import React, { useState } from 'react';
-import { TIMELINE_BARS, TIMELINE_WAVE, NGINX_BARS } from '../data/socData';
 
-export function ThreatActivityTimeline({ bars = TIMELINE_BARS, wave = TIMELINE_WAVE }) {
+const EMPTY_BARS = Array(32).fill(0);
+const EMPTY_WAVE = Array(20).fill(0);
+
+export function ThreatActivityTimeline({ bars = EMPTY_BARS, wave = EMPTY_WAVE }) {
+  const safeBars = bars.length ? bars : EMPTY_BARS;
+  const safeWave = wave.length ? wave : EMPTY_WAVE;
   const [hoverIdx, setHoverIdx] = useState(null);
 
   const wavePath = (() => {
     const w = 240;
     const h = 58;
-    const step = w / Math.max(1, wave.length - 1);
-    const pts = wave.map((v, i) => [i * step, h - (v / 100) * (h - 8)]);
+    const step = w / Math.max(1, safeWave.length - 1);
+    const pts = safeWave.map((v, i) => [i * step, h - (v / 100) * (h - 8)]);
     let d = `M ${pts[0][0]} ${pts[0][1]}`;
     for (let i = 1; i < pts.length; i++) {
       const cx = (pts[i - 1][0] + pts[i][0]) / 2;
@@ -36,7 +40,7 @@ export function ThreatActivityTimeline({ bars = TIMELINE_BARS, wave = TIMELINE_W
             borderBottom: '1px solid rgba(56, 189, 208, 0.14)',
           }}
         >
-          {bars.map((val, i) => {
+          {safeBars.map((val, i) => {
             const active = hoverIdx === i;
             return (
               <div
@@ -58,7 +62,7 @@ export function ThreatActivityTimeline({ bars = TIMELINE_BARS, wave = TIMELINE_W
                   transition: 'height 0.45s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease',
                   cursor: 'pointer',
                 }}
-                title={`Interval #${i + 1}: ${val} threats`}
+                title={`Interval #${i + 1}: Risk ${val}%`}
               />
             );
           })}
@@ -74,7 +78,7 @@ export function ThreatActivityTimeline({ bars = TIMELINE_BARS, wave = TIMELINE_W
           }}
         >
           <span>1s</span>
-          <span>{hoverIdx !== null ? `${bars[hoverIdx]} events` : 'LIVE'}</span>
+          <span>{hoverIdx !== null ? `Score ${safeBars[hoverIdx]}%` : 'LIVE'}</span>
         </div>
       </div>
 
@@ -117,16 +121,16 @@ export function ThreatActivityTimeline({ bars = TIMELINE_BARS, wave = TIMELINE_W
   );
 }
 
-export function ActiveThreatGauge({ count = 983 }) {
-  const max = 1400;
+export function ActiveThreatGauge({ count = 0 }) {
+  const max = Math.max(20, count + 5);
   const pct = Math.min(1, count / max);
   const radius = 66;
   const circumference = Math.PI * radius;
   const dashOffset = circumference * (1 - pct);
 
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', paddingTop: 4 }}>
-      <svg viewBox="0 0 180 105" style={{ width: '100%', maxWidth: 230, height: 'auto', minHeight: 112 }}>
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+      <svg viewBox="0 0 180 100" style={{ width: '100%', maxWidth: 185, height: 'auto', minHeight: 92 }}>
         <defs>
           <linearGradient id="gaugeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
             <stop offset="0%" stopColor="#18c9c2" />
@@ -191,10 +195,13 @@ export function ActiveThreatGauge({ count = 983 }) {
   );
 }
 
-export function NginxVolumeChart({ events = '983,431', bars = NGINX_BARS }) {
+export function NginxVolumeChart({ events = 0, bars = [] }) {
   const [hovered, setHovered] = useState(null);
 
-  const formattedEvents = typeof events === 'number' ? events.toLocaleString() : events;
+  const numericEvents = typeof events === 'number' ? events : Number(String(events).replace(/,/g, '')) || 0;
+  const formattedEvents = numericEvents.toLocaleString();
+  const topScale = Math.max(10, numericEvents);
+  const midScale = Math.round(topScale / 2);
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
@@ -212,20 +219,20 @@ export function NginxVolumeChart({ events = '983,431', bars = NGINX_BARS }) {
         <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>Events</span>
       </div>
 
-      <div style={{ flex: 1, display: 'flex', gap: 8, alignItems: 'stretch', minHeight: 92 }}>
+      <div style={{ flex: 1, display: 'flex', gap: 8, alignItems: 'stretch', minHeight: 68 }}>
         <div
           style={{
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
-            paddingBottom: 18,
+            paddingBottom: 16,
             fontSize: 9.5,
             color: 'var(--text-muted)',
             fontFamily: 'var(--font-mono)',
           }}
         >
-          <span>1M</span>
-          <span>200K</span>
+          <span>{topScale}</span>
+          <span>{midScale}</span>
           <span>0</span>
         </div>
 
@@ -233,7 +240,7 @@ export function NginxVolumeChart({ events = '983,431', bars = NGINX_BARS }) {
           <div
             style={{
               flex: 1,
-              minHeight: 76,
+              minHeight: 54,
               display: 'flex',
               alignItems: 'flex-end',
               gap: 3,
@@ -259,7 +266,7 @@ export function NginxVolumeChart({ events = '983,431', bars = NGINX_BARS }) {
                   transition: 'height 0.45s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease',
                   cursor: 'pointer',
                 }}
-                title={`${(val * 380).toLocaleString()} req/s`}
+                title={`Activity level: ${val}%`}
               />
             ))}
           </div>

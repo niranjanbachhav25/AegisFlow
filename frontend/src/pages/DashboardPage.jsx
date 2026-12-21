@@ -36,8 +36,8 @@ export default function DashboardPage({
   searchQuery,
 }) {
   const [pulseKey, setPulseKey] = useState(0);
-  const [lastBlockedIp, setLastBlockedIp] = useState(feed?.[0]?.ip || '185.220.101.45');
   const [isSyncing, setIsSyncing] = useState(false);
+  const lastBlockedIp = feed?.[0]?.ip || 'None (Clean)';
 
   const filteredFeed = feed.filter((item) => {
     if (!searchQuery.trim()) return true;
@@ -51,8 +51,7 @@ export default function DashboardPage({
 
   const handleRunRemediation = async () => {
     setIsSyncing(true);
-    const newIp = await onTriggerAutoBlock();
-    if (newIp) setLastBlockedIp(newIp);
+    await onTriggerAutoBlock();
     setPulseKey((k) => k + 1);
     setTimeout(() => setIsSyncing(false), 550);
   };
@@ -113,8 +112,8 @@ export default function DashboardPage({
             <Card3D title="Security Score" onExpand={() => onNavigate('ml')}>
               <div className="kpi-footer">
                 <span className="kpi-value">{kpis.securityScore}%</span>
-                <span className="delta-pill up">
-                  <ArrowUp size={11} /> {kpis.securityScore}%
+                <span className={`delta-pill ${kpis.securityScore >= 85 ? 'up' : 'amber'}`}>
+                  {kpis.securityScore >= 85 ? 'Healthy' : 'At Risk'}
                 </span>
               </div>
             </Card3D>
@@ -123,7 +122,7 @@ export default function DashboardPage({
               <div className="kpi-footer">
                 <span className="kpi-value">{kpis.threatsBlocked}</span>
                 <span className="delta-pill up">
-                  <ArrowUp size={11} /> 105%
+                  MySQL Live
                 </span>
               </div>
             </Card3D>
@@ -131,8 +130,8 @@ export default function DashboardPage({
             <Card3D title="Active Incidents" onExpand={() => onNavigate('threats')}>
               <div className="kpi-footer">
                 <span className="kpi-value">{kpis.activeIncidents}</span>
-                <span className="delta-pill down">
-                  <ArrowDown size={11} /> -19%
+                <span className={`delta-pill ${kpis.activeIncidents > 0 ? 'down' : 'up'}`}>
+                  {kpis.activeIncidents > 0 ? 'Unread' : 'Clear'}
                 </span>
               </div>
             </Card3D>
@@ -140,8 +139,8 @@ export default function DashboardPage({
             <Card3D title="Requests / Min" onExpand={() => onNavigate('traffic')}>
               <div className="kpi-footer">
                 <span className="kpi-value">{kpis.requestsPerMin.toLocaleString()}</span>
-                <span className="delta-pill up">
-                  <ArrowUp size={11} /> Live
+                <span className="delta-pill cyan">
+                  Last 60s
                 </span>
               </div>
             </Card3D>
@@ -151,7 +150,7 @@ export default function DashboardPage({
         {/* CENTER COLUMN: 3D Globe + n8n Bar + Remediation Feed */}
         <div className="soc-col-center">
           <div className="globe-stage-card">
-            <Globe3D height="100%" activeThreatPulse={pulseKey} />
+            <Globe3D height="100%" activeThreatPulse={pulseKey} blockedIps={feed} />
           </div>
 
           <div className="n8n-command-bar">
@@ -208,11 +207,19 @@ export default function DashboardPage({
                 >
                   API
                 </span>
-                <span style={{ color: 'var(--text-secondary)' }}>Auto-Blocked</span>
-                <strong style={{ color: '#22e6f5', fontFamily: 'var(--font-mono)' }}>
-                  {lastBlockedIp}
-                </strong>
-                <span style={{ color: 'var(--text-secondary)' }}>via Firewall API</span>
+                {feed.length > 0 ? (
+                  <>
+                    <span style={{ color: 'var(--text-secondary)' }}>Auto-Blocked</span>
+                    <strong style={{ color: '#22e6f5', fontFamily: 'var(--font-mono)' }}>
+                      {lastBlockedIp}
+                    </strong>
+                    <span style={{ color: 'var(--text-secondary)' }}>via Firewall API</span>
+                  </>
+                ) : (
+                  <span style={{ color: 'var(--text-secondary)' }}>
+                    Monitoring Clean Traffic — 0 Auto-Blocks in MySQL
+                  </span>
+                )}
               </div>
               <button
                 type="button"
@@ -238,7 +245,11 @@ export default function DashboardPage({
             </div>
 
             <div className="feed-list">
-              {filteredFeed.slice(0, 4).map((row) => (
+              {filteredFeed.length === 0 ? (
+                <div style={{ padding: '14px 8px', textAlign: 'center', fontSize: 12.5, color: 'var(--text-muted)' }}>
+                  No attackers blocked yet — monitoring {feed.length === 0 ? 'clean traffic' : 'filtered records'}.
+                </div>
+              ) : filteredFeed.slice(0, 4).map((row) => (
                 <div
                   key={row.id}
                   className="feed-row"
@@ -342,7 +353,11 @@ export default function DashboardPage({
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {mlConfidence.map((item) => {
+                  {mlConfidence.length === 0 ? (
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      Waiting for backend ML model metrics...
+                    </div>
+                  ) : mlConfidence.map((item) => {
                     const Icon = CONF_ICONS[item.icon] || Activity;
                     return (
                       <div key={item.name} className="conf-row">

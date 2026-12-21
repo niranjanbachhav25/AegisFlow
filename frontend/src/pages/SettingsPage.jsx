@@ -4,7 +4,7 @@ import Card3D from '../components/Card3D';
 import Scene3DWidget from '../components/Scene3DWidget';
 import { socApi } from '../api/socApi';
 
-export default function SettingsPage({ targetDomain, onUpdateTargetDomain }) {
+export default function SettingsPage({ targetDomain, services = {}, onUpdateTargetDomain }) {
   const [domainInput, setDomainInput] = useState(targetDomain);
   const [suspiciousLimit, setSuspiciousLimit] = useState(20);
   const [highRiskLimit, setHighRiskLimit] = useState(80);
@@ -184,25 +184,33 @@ export default function SettingsPage({ targetDomain, onUpdateTargetDomain }) {
         <Card3D title="MySQL Database">
           <div className="kpi-footer">
             <span className="kpi-value" style={{ fontSize: 17 }}>127.0.0.1:3306</span>
-            <span className="delta-pill up">aegisflow</span>
+            <span className={`delta-pill ${services.mysql ? 'up' : 'down'}`}>
+              {services.mysql ? 'aegisflow (Live)' : 'Offline'}
+            </span>
           </div>
         </Card3D>
         <Card3D title="Node SOC Backend">
           <div className="kpi-footer">
             <span className="kpi-value" style={{ fontSize: 17 }}>Port 4000</span>
-            <span className="delta-pill cyan">REST API</span>
+            <span className={`delta-pill ${services.backend ? 'cyan' : 'down'}`}>
+              {services.backend ? 'REST Live' : 'Offline'}
+            </span>
           </div>
         </Card3D>
         <Card3D title="XGBoost ML Engine">
           <div className="kpi-footer">
             <span className="kpi-value" style={{ fontSize: 17 }}>Port 5000</span>
-            <span className="delta-pill up">model.pkl</span>
+            <span className={`delta-pill ${services.ml ? 'up' : 'amber'}`}>
+              {services.ml ? 'model.pkl Live' : 'Offline (Rules)'}
+            </span>
           </div>
         </Card3D>
-        <Card3D title="AeroTrail Travel App">
+        <Card3D title="n8n &amp; AeroTrail App">
           <div className="kpi-footer">
-            <span className="kpi-value" style={{ fontSize: 17 }}>Port 3000</span>
-            <span className="delta-pill amber">Monitored</span>
+            <span className="kpi-value" style={{ fontSize: 17 }}>:5678 / :3000</span>
+            <span className={`delta-pill ${services.n8n || services.targetApp ? 'up' : 'amber'}`}>
+              {services.n8n && services.targetApp ? 'Both Live' : services.n8n ? 'n8n Live' : services.targetApp ? 'App Live' : 'Offline'}
+            </span>
           </div>
         </Card3D>
       </div>

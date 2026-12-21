@@ -108,6 +108,7 @@ export const MENU_ITEMS = [
     description: 'Target Domains, Threshold Limits & Integrations',
   },
 ];
+<<<<<<< HEAD
 
 export const INITIAL_FEED = [
   {
@@ -333,3 +334,5 @@ export const LOGS_DATA = [
   { id: 'LOG-9918', ts: '2026-12-01 00:31:40', actor: 'rf-classifier', event: 'Model weights hot-reloaded (v4.2.1)', result: 'SUCCESS', severity: 'Info' },
   { id: 'LOG-9917', ts: '2026-12-01 00:28:15', actor: 'n8n-worker-02', event: 'Synced 983 threat IOCs to edge nodes', result: '200 OK', severity: 'Info' },
 ];
+=======
+>>>>>>> 72802934f5f1f5dc21df7b6f89fde98e4b34e64b

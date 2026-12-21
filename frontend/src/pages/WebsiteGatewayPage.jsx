@@ -62,6 +62,8 @@ export default function WebsiteGatewayPage({
 
   useEffect(() => {
     loadLogs();
+    const timer = setInterval(loadLogs, 2000);
+    return () => clearInterval(timer);
   }, []);
 
   const inspectRequest = async (overrides = {}) => {
@@ -527,7 +529,7 @@ export default function WebsiteGatewayPage({
                 </div>
                 <div className="ml-mini-tile">
                   <div className="ml-mini-top"><span>ML Risk Score</span></div>
-                  <div style={{ fontSize: 13, fontWeight: 600, fontFamily: 'var(--font-mono)', color: '#f59e0b' }}>{gateResult.mlScore || 96}%</div>
+                  <div style={{ fontSize: 13, fontWeight: 600, fontFamily: 'var(--font-mono)', color: '#f59e0b' }}>{gateResult.mlScore ?? 0}%</div>
                 </div>
                 <div className="ml-mini-tile">
                   <div className="ml-mini-top"><span>Scorer</span></div>
@@ -611,6 +613,13 @@ export default function WebsiteGatewayPage({
                     </td>
                   </tr>
                 ))}
+                {filteredLogs.length === 0 && (
+                  <tr>
+                    <td colSpan={5} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 20 }}>
+                      No website requests logged in MySQL yet.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -618,7 +627,12 @@ export default function WebsiteGatewayPage({
 
         <Card3D title="Real-Time Privacy &amp; Intrusion Alerts" disableTilt>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 340, overflowY: 'auto' }}>
-            {alerts.map((al) => (
+            {alerts.length === 0 ? (
+              <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 20, fontSize: 12.5 }}>
+                No security alerts in MySQL yet.
+              </div>
+            ) : (
+              alerts.map((al) => (
               <div
                 key={al.id}
                 className="ml-mini-tile"
@@ -640,7 +654,8 @@ export default function WebsiteGatewayPage({
                   IP: {al.ip} • {al.host}{al.path}
                 </div>
               </div>
-            ))}
+            ))
+            )}
           </div>
         </Card3D>
       </div>

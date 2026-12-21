@@ -25,3 +25,22 @@
    pip install -r requirements.txt
    python app.py
    ```
+**To run All Project On local Machine just paste The Following Commands:******                                                                                                    
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd backend; npm start"
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd backend; npm run ml"
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd backend; npm run dummy"
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd backend; npm run n8n"
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd backend; npm run nginx-watch"
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd frontend; npm run dev"
+cd backend; npm run nginx-start
+
+**TO Stop all The services Paste This Lines**                                                                                                                                             
+ npm run nginx-stop 2>$null
+3000,4000,5000,5173,5678,5679,8888 | ForEach-Object {
+  Get-NetTCPConnection -LocalPort $_ -State Listen -ErrorAction SilentlyContinue |
+    Select-Object -ExpandProperty OwningProcess -Unique |
+    ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
+}
+Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" |
+  Where-Object { $_.CommandLine -match 'nginxWatcher\.js' } |
+  ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }

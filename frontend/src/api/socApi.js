@@ -80,11 +80,16 @@ export const socApi = {
     }),
   listAuditLogs: () => request('/api/audit-logs'),
   backupDatabase: () => request('/api/admin/backup'),
+  resetLogs: () => request('/api/admin/reset-logs', { method: 'POST' }),
   getSettings: () => request('/api/settings'),
   updateSettings: (payload) =>
     request('/api/settings', {
       method: 'PATCH',
       body: JSON.stringify(payload),
+    }),
+  toggleFirewallRule: (ruleId) =>
+    request(`/api/firewall/rules/${encodeURIComponent(ruleId)}/toggle`, {
+      method: 'POST',
     }),
 
   // Website Log Tracking & Intrusion Gatekeeper
@@ -100,4 +105,9 @@ export const socApi = {
     }),
   getGatewayLogs: () => request('/api/gateway/logs'),
   acknowledgeAlerts: () => request('/api/gateway/alerts/ack', { method: 'POST' }),
+  askSocChat: (message) =>
+    request('/api/soc-chat', {
+      method: 'POST',
+      body: JSON.stringify({ message }),
+    }),
 };

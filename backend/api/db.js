@@ -206,6 +206,7 @@ export async function initDb() {
     );
   }
 
+<<<<<<< HEAD
   const [[blockedCount]] = await pool.query('SELECT COUNT(*) AS count FROM blocked_ips');
   if (blockedCount.count === 0) {
     const seedBlocked = [
@@ -222,22 +223,22 @@ export async function initDb() {
     }
   }
 
+=======
+>>>>>>> 72802934f5f1f5dc21df7b6f89fde98e4b34e64b
   const [[wlCount]] = await pool.query('SELECT COUNT(*) AS count FROM whitelist_ips');
   if (wlCount.count === 0) {
     const now = new Date().toISOString();
     await pool.execute('INSERT INTO whitelist_ips (ip, label, added_by, created_at) VALUES (?, ?, ?, ?)', ['10.0.0.1', 'Internal SOC Gateway', 'Niranjan Bachhav (admin)', now]);
     await pool.execute('INSERT INTO whitelist_ips (ip, label, added_by, created_at) VALUES (?, ?, ?, ?)', ['192.168.1.50', 'Admin Bastion Host', 'Niranjan Bachhav (admin)', now]);
-    await pool.execute('INSERT INTO whitelist_ips (ip, label, added_by, created_at) VALUES (?, ?, ?, ?)', ['172.64.0.0/13', 'Cloudflare Edge Range', 'Niranjan Bachhav (admin)', now]);
   }
 
   const [[auditCount]] = await pool.query('SELECT COUNT(*) AS count FROM admin_audit_logs');
   if (auditCount.count === 0) {
     const now = new Date().toISOString();
-    await pool.execute('INSERT INTO admin_audit_logs (actor, action, target, details, created_at) VALUES (?, ?, ?, ?, ?)', ['n8n-worker-01', 'AUTO_BLOCK', '185.220.101.45', 'Rule WAF-AUTH-09 (96% confidence)', now]);
-    await pool.execute('INSERT INTO admin_audit_logs (actor, action, target, details, created_at) VALUES (?, ?, ?, ?, ?)', ['n8n-worker-01', 'AUTO_BLOCK', '91.132.147.202', 'Rule RL-SYN-402 (98% confidence)', now]);
     await pool.execute('INSERT INTO admin_audit_logs (actor, action, target, details, created_at) VALUES (?, ?, ?, ?, ?)', ['Niranjan Bachhav', 'SYSTEM_INIT', 'MySQL (aegisflow)', 'Initialized MySQL 8.0 threat database', now]);
   }
 
+<<<<<<< HEAD
   const [[logsCount]] = await pool.query('SELECT COUNT(*) AS count FROM website_logs');
   if (logsCount.count === 0) {
     const now = new Date().toISOString();
@@ -260,6 +261,8 @@ export async function initDb() {
     );
   }
 
+=======
+>>>>>>> 72802934f5f1f5dc21df7b6f89fde98e4b34e64b
   const defaultSettings = {
     target_domain: 'aerotrail-travel.com',
     suspicious_threshold: '20',
