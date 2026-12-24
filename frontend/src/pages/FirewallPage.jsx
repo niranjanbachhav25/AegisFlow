@@ -4,10 +4,10 @@ import Card3D from '../components/Card3D';
 import Scene3DWidget from '../components/Scene3DWidget';
 import { socApi } from '../api/socApi';
 
-export default function FirewallPage({ feed = [], firewallRules = [], onRefreshAnalytics, onTriggerAutoBlock }) {
+export default function FirewallPage({ feed = [], activeSiteId = 'all', activeSite = null, firewallRules = [], onRefreshAnalytics, onTriggerAutoBlock }) {
   const toggleRule = async (id) => {
     try {
-      await socApi.toggleFirewallRule(id);
+      await socApi.toggleFirewallRule(id, activeSiteId);
       if (onRefreshAnalytics) await onRefreshAnalytics();
     } catch {
       // ignore
@@ -21,7 +21,9 @@ export default function FirewallPage({ feed = [], firewallRules = [], onRefreshA
       <div className="page-header-row">
         <div>
           <h1 className="page-title">Firewall &amp; Auto-Remediation</h1>
-          <p className="page-subtitle">3D Packet Inspection Layers, Live MySQL WAF Rules &amp; Remediation Feed</p>
+          <p className="page-subtitle">
+            3D Packet Inspection Layers &amp; WAF Rules{activeSite ? ` • ${activeSite.domain}` : ' • All Sites'}
+          </p>
         </div>
         <button type="button" className="btn-3d" onClick={onTriggerAutoBlock}>
           <Plus size={15} /> Test Firewall API Block

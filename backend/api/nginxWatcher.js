@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_LOG = path.resolve(__dirname, '..', 'nginx', 'logs', 'access.log');
 const LOG_FILE = path.resolve(process.env.NGINX_LOG_PATH || DEFAULT_LOG);
+const SITE_HOST = process.env.AEGISFLOW_SITE_HOST || 'aerotrail-travel.com';
+const SITE_KEY = process.env.AEGISFLOW_SITE_KEY || '';
 const N8N_WEBHOOK = process.env.N8N_WEBHOOK_URL || 'http://localhost:5678/webhook/aegisflow-nginx-ingest';
 const FALLBACK_API = process.env.AEGISFLOW_INGEST_URL || 'http://localhost:4000/api/gateway/ingest-nginx';
 
@@ -21,16 +23,21 @@ let offset = fs.statSync(LOG_FILE).size;
 let partial = '';
 
 async function forwardLine(rawLog) {
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(SITE_KEY ? { 'x-site-key': SITE_KEY } : {}),
+  };
+
   // 1. Try sending to n8n webhook first: Nginx -> n8n -> Flask ML -> MySQL
   try {
     const res = await fetch(N8N_WEBHOOK, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ rawLog, host: 'aerotrail-travel.com' }),
+      headers,
+      body: JSON.stringify({ rawLog, host: SITE_HOST, siteKey: SITE_KEY || undefined }),
       signal: AbortSignal.timeout(1800),
     });
     if (res.ok) {
-      console.log(`[n8n] Forwarded log -> ${rawLog.slice(0, 90)}`);
+      console.log(`[n8n:${SITE_HOST}] Forwarded log -> ${rawLog.slice(0, 90)}`);
       return;
     }
   } catch {
@@ -41,14 +48,14 @@ async function forwardLine(rawLog) {
   try {
     const res = await fetch(FALLBACK_API, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ logText: rawLog }),
+      headers,
+      body: JSON.stringify({ logText: rawLog, host: SITE_HOST }),
       signal: AbortSignal.timeout(2500),
     });
     const data = await res.json();
     const first = data?.results?.[0];
     console.log(
-      `[AegisFlow] ${first?.verdict || res.status} | score=${first?.mlScore ?? '-'}% | ${first?.parsed?.path || ''}`
+      `[AegisFlow:${SITE_HOST}] ${first?.verdict || res.status} | score=${first?.mlScore ?? '-'}% | ${first?.parsed?.path || ''}`
     );
   } catch (err) {
     console.error(`[Watcher Error] ${err.message}`);

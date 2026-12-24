@@ -1,4 +1,5 @@
 const TOKEN_KEY = 'aegis_admin_token';
+const SITE_KEY = 'aegis_active_site_id';
 
 export function getStoredAdminToken() {
   return localStorage.getItem(TOKEN_KEY) || '';
@@ -10,6 +11,24 @@ export function setStoredAdminToken(token) {
   } else {
     localStorage.removeItem(TOKEN_KEY);
   }
+}
+
+export function getStoredSiteId() {
+  return localStorage.getItem(SITE_KEY) || 'all';
+}
+
+export function setStoredSiteId(siteId) {
+  if (siteId && String(siteId) !== 'all') {
+    localStorage.setItem(SITE_KEY, String(siteId));
+  } else {
+    localStorage.setItem(SITE_KEY, 'all');
+  }
+}
+
+function withSite(url, siteId) {
+  if (!siteId || String(siteId).toLowerCase() === 'all') return url;
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}siteId=${encodeURIComponent(String(siteId))}`;
 }
 
 async function request(url, options = {}) {
@@ -31,10 +50,56 @@ async function request(url, options = {}) {
 }
 
 export const socApi = {
-  getHealth: () => request('/api/health'),
-  getLiveAnalytics: () => request('/api/analytics/live'),
+  // Multi-Tenant Sites
+  listSites: () => request('/api/sites'),
+  createSite: (payload) =>
+    request('/api/sites', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateSite: (id, payload) =>
+    request(`/api/sites/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  deleteSite: (id) =>
+    request(`/api/sites/${id}`, {
+      method: 'DELETE',
+    }),
+  rotateSiteKey: (id) =>
+    request(`/api/sites/${id}/rotate-key`, {
+      method: 'POST',
+    }),
+
+  getHealth: (siteId) => request(withSite('/api/health', siteId)),
+  getLiveAnalytics: (siteId) => request(withSite('/api/analytics/live', siteId)),
   getMlMetrics: () => request('/api/ml/metrics'),
-  getMitreMatrix: () => request('/api/mitre/matrix'),
+  listMlModels: () => request('/api/ml/models'),
+  registerMlModel: (payload) =>
+    request('/api/ml/models', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  activateMlModel: (id) =>
+    request(`/api/ml/models/${id}/activate`, {
+      method: 'POST',
+    }),
+  toggleShadowMlModel: (id) =>
+    request(`/api/ml/models/${id}/shadow`, {
+      method: 'POST',
+    }),
+  deleteMlModel: (id) =>
+    request(`/api/ml/models/${id}`, {
+      method: 'DELETE',
+    }),
+  runShadowCompare: (payload = {}) =>
+    request('/api/ml/models/compare', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getShadowLogs: (disagreementsOnly = false) =>
+    request(`/api/ml/shadow-logs${disagreementsOnly ? '?disagreementsOnly=1' : ''}`),
+  getMitreMatrix: (siteId) => request(withSite('/api/mitre/matrix', siteId)),
 
   // Admin Auth
   loginAdmin: (username, password) =>
@@ -51,7 +116,7 @@ export const socApi = {
     }),
 
   // Blocked IPs
-  listBlockedIps: () => request('/api/blocked-ips'),
+  listBlockedIps: (siteId) => request(withSite('/api/blocked-ips', siteId)),
   blockIp: (payload) =>
     request('/api/blocked-ips', {
       method: 'POST',
@@ -68,7 +133,7 @@ export const socApi = {
     }),
 
   // Whitelist & Audit Logs
-  listWhitelist: () => request('/api/whitelist'),
+  listWhitelist: (siteId) => request(withSite('/api/whitelist', siteId)),
   addWhitelist: (payload) =>
     request('/api/whitelist', {
       method: 'POST',
@@ -78,17 +143,17 @@ export const socApi = {
     request(`/api/whitelist/${id}`, {
       method: 'DELETE',
     }),
-  listAuditLogs: () => request('/api/audit-logs'),
-  backupDatabase: () => request('/api/admin/backup'),
-  resetLogs: () => request('/api/admin/reset-logs', { method: 'POST' }),
-  getSettings: () => request('/api/settings'),
-  updateSettings: (payload) =>
-    request('/api/settings', {
+  listAuditLogs: (siteId) => request(withSite('/api/audit-logs', siteId)),
+  backupDatabase: (siteId) => request(withSite('/api/admin/backup', siteId)),
+  resetLogs: (siteId) => request(withSite('/api/admin/reset-logs', siteId), { method: 'POST' }),
+  getSettings: (siteId) => request(withSite('/api/settings', siteId)),
+  updateSettings: (payload, siteId) =>
+    request(withSite('/api/settings', siteId), {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
-  toggleFirewallRule: (ruleId) =>
-    request(`/api/firewall/rules/${encodeURIComponent(ruleId)}/toggle`, {
+  toggleFirewallRule: (ruleId, siteId) =>
+    request(withSite(`/api/firewall/rules/${encodeURIComponent(ruleId)}/toggle`, siteId), {
       method: 'POST',
     }),
 
@@ -98,16 +163,17 @@ export const socApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  ingestNginxLogs: (logText) =>
+  ingestNginxLogs: (logText, siteId, host) =>
     request('/api/gateway/ingest-nginx', {
       method: 'POST',
-      body: JSON.stringify({ logText }),
+      body: JSON.stringify({ logText, siteId, host }),
     }),
-  getGatewayLogs: () => request('/api/gateway/logs'),
-  acknowledgeAlerts: () => request('/api/gateway/alerts/ack', { method: 'POST' }),
-  askSocChat: (message) =>
+  getGatewayLogs: (siteId) => request(withSite('/api/gateway/logs', siteId)),
+  acknowledgeAlerts: (siteId) =>
+    request(withSite('/api/gateway/alerts/ack', siteId), { method: 'POST' }),
+  askSocChat: (message, siteId) =>
     request('/api/soc-chat', {
       method: 'POST',
-      body: JSON.stringify({ message }),
+      body: JSON.stringify({ message, siteId }),
     }),
 };

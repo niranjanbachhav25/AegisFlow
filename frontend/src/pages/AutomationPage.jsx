@@ -4,7 +4,7 @@ import Card3D from '../components/Card3D';
 import Scene3DWidget from '../components/Scene3DWidget';
 import { socApi } from '../api/socApi';
 
-export default function AutomationPage({ liveAnalytics, onRefreshAnalytics, onTriggerAutoBlock }) {
+export default function AutomationPage({ liveAnalytics, activeSiteId = 'all', onRefreshAnalytics, onTriggerAutoBlock }) {
   const [lastRun, setLastRun] = useState(null);
   const automation = liveAnalytics?.automation || {};
   const playbooks = automation.playbooks || [];
@@ -16,7 +16,7 @@ export default function AutomationPage({ liveAnalytics, onRefreshAnalytics, onTr
   const toggleAutoBlock = async (pb) => {
     if (pb.id !== 'pb-autoblock') return;
     try {
-      await socApi.updateSettings({ autoBlockEnabled: !pb.active });
+      await socApi.updateSettings({ autoBlockEnabled: !pb.active }, activeSiteId);
       if (onRefreshAnalytics) await onRefreshAnalytics();
     } catch {
       // ignore if backend offline

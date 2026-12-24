@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node api/server.js",
     "dummy": "node dummy_site/server.js",
+    "novashop": "node novashop_site/server.js",
     "nginx-watch": "node api/nginxWatcher.js",
     "bot-demo": "node scripts/demo_bot_attack.mjs",
     "nginx-start": "C:\\nginx-1.30.9\\nginx.exe -p C:\\nginx-1.30.9 -c C:\\Users\\darsh_2i4shna\\OneDrive\\Desktop\\AegisFlow\\backend\\nginx\\nginx.conf",

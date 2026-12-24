@@ -18,11 +18,15 @@ import { socApi } from '../api/socApi';
 
 export default function WebsiteGatewayPage({
   targetDomain,
+  sites = [],
+  activeSiteId = 'all',
+  activeSite = null,
   onAfterVisit,
   onNavigate,
   onRaiseLiveAlert,
 }) {
   const [mode, setMode] = useState('simulator'); // 'simulator' | 'nginx'
+  const [selectedHost, setSelectedHost] = useState(targetDomain);
   const [visitorIp, setVisitorIp] = useState('172.16.88.24');
   const [path, setPath] = useState('/home');
   const [method, setMethod] = useState('GET');
@@ -51,7 +55,7 @@ export default function WebsiteGatewayPage({
 
   const loadLogs = async () => {
     try {
-      const res = await socApi.getGatewayLogs();
+      const res = await socApi.getGatewayLogs(activeSiteId);
       setLogs(res.logs || []);
       setAlerts(res.alerts || []);
       if (res.stats) setStats(res.stats);
@@ -61,15 +65,20 @@ export default function WebsiteGatewayPage({
   };
 
   useEffect(() => {
+    setSelectedHost(targetDomain);
+  }, [targetDomain]);
+
+  useEffect(() => {
     loadLogs();
     const timer = setInterval(loadLogs, 2000);
     return () => clearInterval(timer);
-  }, []);
+  }, [activeSiteId]);
 
   const inspectRequest = async (overrides = {}) => {
     const reqBody = {
       ip: overrides.ip ?? visitorIp.trim(),
-      host: targetDomain,
+      siteId: activeSite ? activeSite.id : undefined,
+      host: overrides.host ?? selectedHost ?? targetDomain,
       path: overrides.path ?? path.trim(),
       method: overrides.method ?? method,
       userAgent: overrides.userAgent ?? userAgent.trim(),
@@ -82,7 +91,12 @@ export default function WebsiteGatewayPage({
       const response = await fetch('/api/gateway/visit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(reqBody),
+        body: JSON.stringify({
+          ...reqBody,
+          siteId: activeSite
+            ? activeSite.id
+            : sites.find((s) => s.domain === reqBody.host)?.id,
+        }),
       });
       const data = await response.json();
       setGateResult(data);
@@ -106,7 +120,11 @@ export default function WebsiteGatewayPage({
     e.preventDefault();
     setSubmitting(true);
     try {
-      const res = await socApi.ingestNginxLogs(nginxRawText);
+      const res = await socApi.ingestNginxLogs(
+        nginxRawText,
+        activeSite ? activeSite.id : undefined,
+        selectedHost || targetDomain
+      );
       setNginxResults(res.results || []);
       const last = res.results?.[res.results.length - 1];
       if (last && last.verdict === 'HACKER_BLOCKED' && onRaiseLiveAlert) {
@@ -147,9 +165,10 @@ export default function WebsiteGatewayPage({
       <div className="page-header-row">
         <div>
           <h1 className="page-title">Website Gateway &amp; Live Log Tracker</h1>
-          <p className="page-subtitle">
-            3-Tier Graduated Gatekeeper for <strong style={{ color: '#22e6f5' }}>{targetDomain}</strong> — Safe (&lt;20) Allow • Suspicious (20–80) CAPTCHA • Malicious (&gt;80) Auto-Block
-          </p>
+              <p className="page-subtitle">
+                3-Tier Graduated Gatekeeper for{' '}
+                <strong style={{ color: '#22e6f5' }}>{activeSite ? activeSite.domain : `All Sites (${sites.length || 1})`}</strong> — Safe (&lt;20) Allow • Suspicious (20–80) CAPTCHA • Malicious (&gt;80) Auto-Block
+              </p>
         </div>
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -271,6 +290,31 @@ export default function WebsiteGatewayPage({
                 }}
                 style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
               >
+                {!activeSite && sites.length > 0 && (
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5 }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>Target Tenant Site</span>
+                    <select
+                      value={selectedHost}
+                      onChange={(e) => setSelectedHost(e.target.value)}
+                      style={{
+                        background: 'rgba(6, 20, 26, 0.9)',
+                        border: '1px solid rgba(56, 189, 208, 0.25)',
+                        borderRadius: 8,
+                        padding: '7px 10px',
+                        color: '#22e6f5',
+                        fontFamily: 'var(--font-mono)',
+                        fontSize: 12,
+                      }}
+                    >
+                      {sites.map((s) => (
+                        <option key={s.id} value={s.domain}>
+                          {s.domain} — {s.name} ({s.environment})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 84px', gap: 8 }}>
                   <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.5 }}>
                     <span style={{ color: 'var(--text-secondary)' }}>Visitor IP</span>
@@ -367,7 +411,7 @@ export default function WebsiteGatewayPage({
                 </div>
 
                 <button type="submit" className="btn-3d" disabled={submitting} style={{ justifyContent: 'center', marginTop: 4 }}>
-                  <Send size={14} /> {submitting ? 'Scoring Request...' : `Send Request to ${targetDomain}`}
+                  <Send size={14} /> {submitting ? 'Scoring Request...' : `Send Request to ${selectedHost || targetDomain}`}
                 </button>
               </form>
             </>
@@ -615,8 +659,8 @@ export default function WebsiteGatewayPage({
                 ))}
                 {filteredLogs.length === 0 && (
                   <tr>
-                    <td colSpan={5} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 20 }}>
-                      No website requests logged in MySQL yet.
+                    <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 20 }}>
+                      No website requests logged in MySQL for this scope yet.
                     </td>
                   </tr>
                 )}

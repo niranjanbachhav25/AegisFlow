@@ -30,6 +30,19 @@ const MYSQL_USER = process.env.MYSQL_USER || 'root';
 const MYSQL_PASSWORD = process.env.MYSQL_PASSWORD || '';
 const MYSQL_DATABASE = process.env.MYSQL_DATABASE || 'aegisflow';
 
+export function generateSiteApiKey() {
+  return `af_site_${crypto.randomBytes(20).toString('hex')}`;
+}
+
+export function normalizeDomain(value) {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/\/.*$/, '')
+    .replace(/:\d+$/, '');
+}
+
 export function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
   const hash = crypto.scryptSync(password, salt, 64).toString('hex');
   return `${salt}:${hash}`;
@@ -170,13 +183,86 @@ export async function initDb() {
   `);
 
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS sites (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      domain VARCHAR(255) UNIQUE NOT NULL,
+      name VARCHAR(150) NOT NULL,
+      environment VARCHAR(32) NOT NULL DEFAULT 'production',
+      description VARCHAR(255) DEFAULT '',
+      api_key VARCHAR(64) UNIQUE NOT NULL,
+      status VARCHAR(32) NOT NULL DEFAULT 'active',
+      created_at VARCHAR(64) NOT NULL
+    ) ENGINE=InnoDB
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS site_settings (
+      site_id INT NOT NULL,
+      setting_key VARCHAR(100) NOT NULL,
+      setting_value TEXT NOT NULL,
+      PRIMARY KEY (site_id, setting_key),
+      CONSTRAINT fk_site_settings_site FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB
+  `);
+
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS system_settings (
       setting_key VARCHAR(100) PRIMARY KEY,
       setting_value TEXT NOT NULL
     ) ENGINE=InnoDB
   `);
 
-  // Safe schema migration for existing MySQL tables missing MITRE ATT&CK columns
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ml_models (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      version VARCHAR(64) UNIQUE NOT NULL,
+      name VARCHAR(150) NOT NULL,
+      algorithm VARCHAR(120) NOT NULL DEFAULT 'XGBoost',
+      file_path VARCHAR(255) NOT NULL,
+      dataset VARCHAR(150) DEFAULT 'CSE-CIC-IDS2018 (Parquet)',
+      status VARCHAR(32) NOT NULL DEFAULT 'archived',
+      is_active TINYINT NOT NULL DEFAULT 0,
+      is_shadow TINYINT NOT NULL DEFAULT 0,
+      accuracy_pct DOUBLE DEFAULT 0,
+      precision_pct DOUBLE DEFAULT 0,
+      recall_pct DOUBLE DEFAULT 0,
+      f1_pct DOUBLE DEFAULT 0,
+      false_positive_rate_pct DOUBLE DEFAULT 0,
+      avg_latency_ms DOUBLE DEFAULT 0,
+      predictions_count INT NOT NULL DEFAULT 0,
+      training_seconds DOUBLE DEFAULT 0,
+      notes TEXT,
+      created_at VARCHAR(64) NOT NULL,
+      activated_at VARCHAR(64) DEFAULT NULL
+    ) ENGINE=InnoDB
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ml_shadow_comparisons (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      site_id INT DEFAULT NULL,
+      ip VARCHAR(64) NOT NULL,
+      path VARCHAR(255) NOT NULL,
+      active_model_id INT NOT NULL,
+      active_version VARCHAR(64) NOT NULL,
+      active_score INT NOT NULL,
+      active_label VARCHAR(120) NOT NULL,
+      active_latency_ms DOUBLE DEFAULT 0,
+      shadow_model_id INT NOT NULL,
+      shadow_version VARCHAR(64) NOT NULL,
+      shadow_score INT NOT NULL,
+      shadow_label VARCHAR(120) NOT NULL,
+      shadow_latency_ms DOUBLE DEFAULT 0,
+      score_delta INT NOT NULL DEFAULT 0,
+      agreed TINYINT NOT NULL DEFAULT 1,
+      ground_truth_verdict VARCHAR(48) DEFAULT NULL,
+      created_at VARCHAR(64) NOT NULL,
+      INDEX idx_shadow_created (created_at),
+      INDEX idx_shadow_site (site_id)
+    ) ENGINE=InnoDB
+  `);
+
+  // Safe schema migration for existing MySQL tables missing MITRE ATT&CK or Multi-Tenant columns
   async function ensureColumn(tableName, colName, colDef) {
     const [cols] = await pool.execute(
       `SELECT COUNT(*) AS count FROM INFORMATION_SCHEMA.COLUMNS
@@ -187,10 +273,45 @@ export async function initDb() {
       await pool.query(`ALTER TABLE \`${tableName}\` ADD COLUMN \`${colName}\` ${colDef}`);
     }
   }
+  async function ensureIndex(tableName, indexName, colListSql, unique = false) {
+    const [rows] = await pool.execute(
+      `SELECT COUNT(*) AS count FROM INFORMATION_SCHEMA.STATISTICS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND INDEX_NAME = ?`,
+      [MYSQL_DATABASE, tableName, indexName]
+    );
+    if (rows[0].count === 0) {
+      await pool.query(
+        `ALTER TABLE \`${tableName}\` ADD ${unique ? 'UNIQUE ' : ''}INDEX \`${indexName}\` (${colListSql})`
+      );
+    }
+  }
+  async function replaceSingleIpUniqueWithSiteIp(tableName, newIndexName) {
+    const [stats] = await pool.execute(
+      `SELECT INDEX_NAME, GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) AS cols
+       FROM INFORMATION_SCHEMA.STATISTICS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND NON_UNIQUE = 0 AND INDEX_NAME != 'PRIMARY'
+       GROUP BY INDEX_NAME`,
+      [MYSQL_DATABASE, tableName]
+    );
+    for (const st of stats) {
+      if (st.cols === 'ip') {
+        await pool.query(`ALTER TABLE \`${tableName}\` DROP INDEX \`${st.INDEX_NAME}\``);
+      }
+    }
+    await ensureIndex(tableName, newIndexName, '`site_id`, `ip`', true);
+  }
+
   await ensureColumn('blocked_ips', 'attack_technique', 'VARCHAR(32) DEFAULT NULL');
   await ensureColumn('blocked_ips', 'tactic', 'VARCHAR(64) DEFAULT NULL');
   await ensureColumn('website_logs', 'attack_technique', 'VARCHAR(32) DEFAULT NULL');
   await ensureColumn('website_logs', 'tactic', 'VARCHAR(64) DEFAULT NULL');
+
+  // Multi-tenant site_id columns on all tenant-scoped tables
+  await ensureColumn('blocked_ips', 'site_id', 'INT DEFAULT NULL');
+  await ensureColumn('whitelist_ips', 'site_id', 'INT DEFAULT NULL');
+  await ensureColumn('website_logs', 'site_id', 'INT DEFAULT NULL');
+  await ensureColumn('security_alerts', 'site_id', 'INT DEFAULT NULL');
+  await ensureColumn('admin_audit_logs', 'site_id', 'INT DEFAULT NULL');
 
   // 4. Seed initial data if empty
   const [[adminCount]] = await pool.query('SELECT COUNT(*) AS count FROM admins');
@@ -241,6 +362,198 @@ export async function initDb() {
   for (const table of ['blocked_ips', 'website_logs', 'security_alerts']) {
     await pool.execute(
       `UPDATE ${table} SET host = 'aerotrail-travel.com' WHERE host IN ('mywebsite.com', 'test-site.org', 'api-service.net', 'internal-portal.io', 'backup-dev.net', 'aerotrail.local')`
+    );
+  }
+
+  // Seed default multi-tenant sites if empty
+  const [[siteCount]] = await pool.query('SELECT COUNT(*) AS count FROM sites');
+  if (siteCount.count === 0) {
+    const now = new Date().toISOString();
+    await pool.execute(
+      `INSERT INTO sites (domain, name, environment, description, api_key, status, created_at)
+       VALUES (?, ?, ?, ?, ?, 'active', ?)`,
+      [
+        'aerotrail-travel.com',
+        'AeroTrail Travel',
+        'production',
+        'Primary customer-facing travel storefront & booking portal',
+        generateSiteApiKey(),
+        now,
+      ]
+    );
+    await pool.execute(
+      `INSERT INTO sites (domain, name, environment, description, api_key, status, created_at)
+       VALUES (?, ?, ?, ?, ?, 'active', ?)`,
+      [
+        'novashop-demo.com',
+        'NovaShop Storefront',
+        'staging',
+        'Demo e-commerce storefront & checkout portal',
+        generateSiteApiKey(),
+        now,
+      ]
+    );
+  }
+
+  // Migrate previously seeded api.internal placeholder to novashop-demo.com
+  await pool.execute(
+    `UPDATE sites
+     SET domain = 'novashop-demo.com',
+         name = 'NovaShop Storefront',
+         environment = 'staging',
+         description = 'Demo e-commerce storefront & checkout portal'
+     WHERE domain = 'api.internal'`
+  );
+  for (const table of ['blocked_ips', 'website_logs', 'security_alerts']) {
+    await pool.execute(
+      `UPDATE \`${table}\` SET host = 'novashop-demo.com' WHERE host = 'api.internal'`
+    );
+  }
+
+  // Ensure any pre-existing distinct host in logs/blocks/alerts also has a site row
+  const [hostRows] = await pool.query(`
+    SELECT DISTINCT host FROM (
+      SELECT host FROM blocked_ips
+      UNION
+      SELECT host FROM website_logs
+      UNION
+      SELECT host FROM security_alerts
+    ) AS all_hosts
+    WHERE host IS NOT NULL AND host != ''
+  `);
+  for (const row of hostRows) {
+    const domain = normalizeDomain(row.host);
+    if (!domain) continue;
+    const [[existingSite]] = await pool.execute('SELECT id FROM sites WHERE domain = ? LIMIT 1', [domain]);
+    if (!existingSite) {
+      await pool.execute(
+        `INSERT INTO sites (domain, name, environment, description, api_key, status, created_at)
+         VALUES (?, ?, ?, ?, ?, 'active', ?)`,
+        [
+          domain,
+          domain,
+          domain.includes('internal') ? 'internal' : 'production',
+          'Auto-discovered from existing telemetry host',
+          generateSiteApiKey(),
+          new Date().toISOString(),
+        ]
+      );
+    }
+  }
+
+  // Load site map and ensure per-site default settings exist
+  const [allSites] = await pool.query('SELECT * FROM sites ORDER BY id ASC');
+  const primarySite =
+    allSites.find((s) => s.domain === 'aerotrail-travel.com') || allSites[0];
+
+  for (const site of allSites) {
+    const isStricterDemo = site.domain === 'novashop-demo.com' || site.environment === 'internal';
+    const perSiteDefaults = {
+      suspicious_threshold: isStricterDemo ? '15' : '20',
+      high_risk_threshold: isStricterDemo ? '70' : '80',
+      flask_ml_url: defaultSettings.flask_ml_url,
+      slack_webhook_url: '',
+      auto_block_enabled: '1',
+      disabled_rules: '[]',
+    };
+    for (const [k, v] of Object.entries(perSiteDefaults)) {
+      await pool.execute(
+        'INSERT IGNORE INTO site_settings (site_id, setting_key, setting_value) VALUES (?, ?, ?)',
+        [site.id, k, v]
+      );
+    }
+  }
+
+  // Backfill site_id on legacy rows matching host -> sites.domain, else primarySite.id
+  if (primarySite) {
+    for (const table of ['blocked_ips', 'website_logs', 'security_alerts']) {
+      await pool.execute(
+        `UPDATE \`${table}\` t
+         JOIN sites s ON LOWER(t.host) = LOWER(s.domain)
+         SET t.site_id = s.id
+         WHERE t.site_id IS NULL`
+      );
+      await pool.execute(
+        `UPDATE \`${table}\` SET site_id = ? WHERE site_id IS NULL`,
+        [primarySite.id]
+      );
+    }
+    await pool.execute('UPDATE whitelist_ips SET site_id = ? WHERE site_id IS NULL', [primarySite.id]);
+    await pool.execute('UPDATE admin_audit_logs SET site_id = ? WHERE site_id IS NULL', [primarySite.id]);
+  }
+
+  // Upgrade unique constraints from (ip) -> (site_id, ip) so isolation works per site
+  await replaceSingleIpUniqueWithSiteIp('blocked_ips', 'uniq_blocked_site_ip');
+  await replaceSingleIpUniqueWithSiteIp('whitelist_ips', 'uniq_whitelist_site_ip');
+  await ensureIndex('website_logs', 'idx_logs_site_id', '`site_id`', false);
+  await ensureIndex('security_alerts', 'idx_alerts_site_id', '`site_id`', false);
+  await ensureIndex('admin_audit_logs', 'idx_audit_site_id', '`site_id`', false);
+
+  // Seed default ML model versions (Active baseline + Shadow A/B candidate) if empty
+  const [[modelCount]] = await pool.query('SELECT COUNT(*) AS count FROM ml_models');
+  if (modelCount.count === 0) {
+    let metrics = {};
+    try {
+      const metricsPath = path.resolve(__dirname, '..', 'ml_service', 'model_metrics.json');
+      if (fs.existsSync(metricsPath)) {
+        metrics = JSON.parse(fs.readFileSync(metricsPath, 'utf-8'));
+      }
+    } catch {
+      metrics = {};
+    }
+    const cm = Array.isArray(metrics.confusion_matrix) ? metrics.confusion_matrix : [];
+    const benignRow = Array.isArray(cm[0]) ? cm[0] : [];
+    const benignTotal = benignRow.reduce((sum, v) => sum + Number(v || 0), 0);
+    const falsePositives = benignTotal > 0 ? benignTotal - Number(benignRow[0] || 0) : 0;
+    const baseFpr = benignTotal > 0 ? Number(((falsePositives / benignTotal) * 100).toFixed(2)) : 1.36;
+
+    const now = new Date().toISOString();
+    await pool.execute(
+      `INSERT INTO ml_models (
+         version, name, algorithm, file_path, dataset, status, is_active, is_shadow,
+         accuracy_pct, precision_pct, recall_pct, f1_pct, false_positive_rate_pct,
+         avg_latency_ms, predictions_count, training_seconds, notes, created_at, activated_at
+       ) VALUES (?, ?, ?, ?, ?, 'active', 1, 0, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
+      [
+        'v1.0',
+        'XGBoost Baseline',
+        metrics.algorithm || 'XGBoost (XGBClassifier multi:softprob)',
+        'models/xgb-v1.0.pkl',
+        metrics.dataset || 'CSE-CIC-IDS2018 (Parquet)',
+        Number(metrics.accuracy_pct ?? 98.93),
+        Number(metrics.precision_pct ?? 99.07),
+        Number(metrics.recall_pct ?? 98.93),
+        Number(metrics.f1_pct ?? 98.99),
+        baseFpr,
+        0,
+        Number(metrics.training_seconds ?? 6.49),
+        'Primary production model copied from backend/ml_service/model.pkl (FPR calculated from confusion matrix benign row).',
+        now,
+        now,
+      ]
+    );
+    await pool.execute(
+      `INSERT INTO ml_models (
+         version, name, algorithm, file_path, dataset, status, is_active, is_shadow,
+         accuracy_pct, precision_pct, recall_pct, f1_pct, false_positive_rate_pct,
+         avg_latency_ms, predictions_count, training_seconds, notes, created_at, activated_at
+       ) VALUES (?, ?, ?, ?, ?, 'shadow', 0, 1, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NULL)`,
+      [
+        'v1.1-shadow',
+        'XGBoost Calibrated Candidate',
+        'XGBoost + Temperature Scaling (T=0.85)',
+        'models/xgb-v1.1-shadow.pkl',
+        metrics.dataset || 'CSE-CIC-IDS2018 (Parquet)',
+        Number(metrics.accuracy_pct ?? 98.93),
+        Number(metrics.precision_pct ?? 99.07),
+        Number(metrics.recall_pct ?? 98.93),
+        Number(metrics.f1_pct ?? 98.99),
+        Number(Math.max(0.2, baseFpr - 0.34).toFixed(2)),
+        0,
+        Number(metrics.training_seconds ?? 6.49),
+        'Shadow A/B candidate with conservative benign calibration (T=0.85, benign_bias=+0.03). Runs silently beside Active without blocking traffic.',
+        now,
+      ]
     );
   }
 

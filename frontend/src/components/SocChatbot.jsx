@@ -31,7 +31,7 @@ function FormattedReply({ text }) {
   );
 }
 
-export default function SocChatbot({ feed = [], targetDomain = 'aerotrail-travel.com' }) {
+export default function SocChatbot({ feed = [], targetDomain = 'All Sites', activeSiteId = 'all' }) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -50,7 +50,7 @@ export default function SocChatbot({ feed = [], targetDomain = 'aerotrail-travel
     setMessages((prev) => [...prev, { role: 'user', text: q }]);
     setBusy(true);
     try {
-      const res = await socApi.askSocChat(q);
+      const res = await socApi.askSocChat(q, activeSiteId);
       setMessages((prev) => [...prev, { role: 'bot', text: res.reply, mode: res.mode }]);
     } catch {
       const list = feed.filter((r) => r.status === 'BLOCKED').slice(0, 4).map((r) => `- \`${r.ip}\` (${r.type})`).join('\n');
@@ -81,7 +81,8 @@ export default function SocChatbot({ feed = [], targetDomain = 'aerotrail-travel
     <div className="soc-chat-box">
       <div className="soc-chat-header">
         <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 13.5 }}>
-          <Bot size={16} color="#22e6f5" /> AegisFlow SOC Assistant
+          <Bot size={16} color="#22e6f5" /> AegisFlow AI
+          <span className="delta-pill cyan" style={{ fontSize: 10, padding: '1px 6px' }}>{targetDomain}</span>
         </span>
         <button type="button" className="card-expand-btn" onClick={() => setOpen(false)}>
           <X size={13} />

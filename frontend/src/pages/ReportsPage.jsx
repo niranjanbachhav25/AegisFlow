@@ -4,20 +4,20 @@ import Card3D from '../components/Card3D';
 import Scene3DWidget from '../components/Scene3DWidget';
 import { socApi } from '../api/socApi';
 
-export default function ReportsPage({ searchQuery = '' }) {
+export default function ReportsPage({ searchQuery = '', activeSiteId = 'all', activeSite = null }) {
   const [exportedMsg, setExportedMsg] = useState('');
   const [logs, setLogs] = useState([]);
   const [stats, setStats] = useState({ allowedCount: 0, suspiciousCount: 0, hackerBlockedCount: 0 });
 
   useEffect(() => {
     socApi
-      .getGatewayLogs()
+      .getGatewayLogs(activeSiteId)
       .then((res) => {
         if (Array.isArray(res?.logs)) setLogs(res.logs);
         if (res?.stats) setStats(res.stats);
       })
       .catch(() => {});
-  }, []);
+  }, [activeSiteId]);
 
   const filtered = logs.filter((log) => {
     const q = searchQuery.toLowerCase().trim();
@@ -47,7 +47,9 @@ export default function ReportsPage({ searchQuery = '' }) {
       <div className="page-header-row">
         <div>
           <h1 className="page-title">Reports &amp; Forensic Logs</h1>
-          <p className="page-subtitle">Real MySQL Traffic Ledger &amp; Compliance Exports</p>
+          <p className="page-subtitle">
+            Real MySQL Traffic Ledger &amp; Compliance Exports{activeSite ? ` • ${activeSite.domain}` : ' • All Sites'}
+          </p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           {exportedMsg && (

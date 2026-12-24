@@ -6,6 +6,7 @@ exports backend/ml_service/model.pkl + backend/ml_service/model_metrics.json.
 Run locally:
     python backend/ml_service/train_xgboost.py
 """
+import argparse
 import json
 import os
 import pickle
@@ -26,6 +27,7 @@ from xgboost import XGBClassifier
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATASETS_DIR = os.path.abspath(os.path.join(BASE_DIR, "..", "..", "Datasets"))
 MODEL_OUT = os.path.join(BASE_DIR, "model.pkl")
+MODELS_DIR = os.path.join(BASE_DIR, "models")
 METRICS_OUT = os.path.join(BASE_DIR, "model_metrics.json")
 
 # 20 flow-level features present in CSE-CIC-IDS2018 & mappable from live HTTP request windows
@@ -122,7 +124,7 @@ def load_and_prepare_dataset():
     return full_df
 
 
-def train():
+def train(version="v1.0"):
     t0 = time.time()
     df = load_and_prepare_dataset()
     print(f"\n[DATASET] Total cleaned rows: {len(df)}")
@@ -180,6 +182,10 @@ def train():
     print("\nClassification Report:")
     print(classification_report(y_test, y_pred, target_names=CLASS_NAMES, zero_division=0))
 
+    benign_row = cm[0] if cm and len(cm[0]) > 0 else []
+    benign_total = sum(benign_row)
+    fpr_pct = round(((benign_total - benign_row[0]) / benign_total) * 100, 2) if benign_total > 0 else 0.0
+
     elapsed = round(time.time() - t0, 2)
     metrics_payload = {
         "dataset": "CSE-CIC-IDS2018 (Parquet)",
@@ -192,6 +198,7 @@ def train():
         "precision_pct": round(prec * 100, 2),
         "recall_pct": round(rec * 100, 2),
         "f1_pct": round(f1 * 100, 2),
+        "false_positive_rate_pct": fpr_pct,
         "classes": CLASS_NAMES,
         "features": FEATURE_COLS,
         "confusion_matrix": cm,
@@ -217,12 +224,22 @@ def train():
     with open(MODEL_OUT, "wb") as f:
         pickle.dump(bundle, f)
 
+    os.makedirs(MODELS_DIR, exist_ok=True)
+    versioned_out = os.path.join(MODELS_DIR, f"xgb-{version}.pkl")
+    bundle["version"] = version
+    with open(versioned_out, "wb") as f:
+        pickle.dump(bundle, f)
+
     with open(METRICS_OUT, "w", encoding="utf-8") as f:
         json.dump(metrics_payload, f, indent=2)
 
-    print(f"[SAVED] Model   -> {MODEL_OUT}")
-    print(f"[SAVED] Metrics -> {METRICS_OUT}")
+    print(f"[SAVED] Model     -> {MODEL_OUT}")
+    print(f"[SAVED] Versioned -> {versioned_out}")
+    print(f"[SAVED] Metrics   -> {METRICS_OUT}")
 
 
 if __name__ == "__main__":
-    train()
+    parser = argparse.ArgumentParser(description="Train AegisFlow XGBoost model bundle")
+    parser.add_argument("--version", default="v1.0", help="Version tag for backend/ml_service/models/xgb-<version>.pkl")
+    args = parser.parse_args()
+    train(version=args.version)

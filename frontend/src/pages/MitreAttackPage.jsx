@@ -127,7 +127,7 @@ function buildFallbackMatrix(feed = []) {
   };
 }
 
-export default function MitreAttackPage({ feed = [], searchQuery = '', onNavigate }) {
+export default function MitreAttackPage({ feed = [], activeSiteId = 'all', activeSite = null, searchQuery = '', onNavigate }) {
   const [matrix, setMatrix] = useState(() => buildFallbackMatrix(feed));
   const [loading, setLoading] = useState(false);
   const [isLiveDb, setIsLiveDb] = useState(false);
@@ -138,7 +138,7 @@ export default function MitreAttackPage({ feed = [], searchQuery = '', onNavigat
   const fetchMatrix = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await socApi.getMitreMatrix();
+      const data = await socApi.getMitreMatrix(activeSiteId);
       if (data && Array.isArray(data.tactics)) {
         setMatrix(data);
         setIsLiveDb(true);
@@ -152,7 +152,7 @@ export default function MitreAttackPage({ feed = [], searchQuery = '', onNavigat
     } finally {
       setLoading(false);
     }
-  }, [feed]);
+  }, [feed, activeSiteId]);
 
   useEffect(() => {
     fetchMatrix();
@@ -207,7 +207,7 @@ export default function MitreAttackPage({ feed = [], searchQuery = '', onNavigat
         <div>
           <h1 className="page-title">MITRE ATT&amp;CK Matrix &amp; Coverage Heatmap</h1>
           <p className="page-subtitle">
-            Automated mapping of AegisFlow ML &amp; WAF detections to Enterprise ATT&amp;CK Tactics &amp; Techniques
+            Automated mapping of AegisFlow ML &amp; WAF detections{activeSite ? ` (${activeSite.domain})` : ' (All Sites)'}
             {' • '}
             <span style={{ color: isLiveDb ? '#34d399' : '#fbbf24', fontFamily: 'var(--font-mono)', fontSize: 12 }}>
               {isLiveDb ? 'LIVE MySQL DATA' : 'OFFLINE PREVIEW'}

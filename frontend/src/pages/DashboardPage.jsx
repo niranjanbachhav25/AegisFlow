@@ -28,6 +28,9 @@ const CONF_ICONS = {
 export default function DashboardPage({
   feed,
   liveAnalytics,
+  activeSite = null,
+  sites = [],
+  onSelectSite,
   liveStreamEnabled,
   onToggleLiveStream,
   onTriggerAutoBlock,
@@ -62,8 +65,14 @@ export default function DashboardPage({
     <div className="page-stage-3d">
       <div className="page-header-row">
         <div>
-          <h1 className="page-title">Security Operations Center</h1>
-          <p className="page-subtitle">Automated Threat Intelligence &amp; Auto-Remediation Pipeline</p>
+          <h1 className="page-title">
+            {activeSite ? `${activeSite.name} — SOC Dashboard` : 'Security Operations Center'}
+          </h1>
+          <p className="page-subtitle">
+            {activeSite
+              ? <>Isolated telemetry for <strong style={{ color: '#22e6f5' }}>{activeSite.domain}</strong> ({activeSite.environment})</>
+              : `Aggregate view across ${sites.length || 1} monitored web properties • Use topbar Site Switcher to isolate a domain`}
+          </p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <button
@@ -79,15 +88,27 @@ export default function DashboardPage({
             />
             {liveStreamEnabled ? 'Live Sync: ON' : 'Live Sync: PAUSED'}
           </button>
-          <a
-            href="http://localhost:8888/"
-            target="_blank"
-            rel="noreferrer"
-            className="btn-3d ghost"
-            style={{ textDecoration: 'none' }}
-          >
-            Open AeroTrail (:8888)
-          </a>
+          {activeSite?.domain === 'novashop-demo.com' ? (
+            <a
+              href="http://localhost:3001/"
+              target="_blank"
+              rel="noreferrer"
+              className="btn-3d ghost"
+              style={{ textDecoration: 'none' }}
+            >
+              Open NovaShop (:3001)
+            </a>
+          ) : (
+            <a
+              href="http://localhost:8888/"
+              target="_blank"
+              rel="noreferrer"
+              className="btn-3d ghost"
+              style={{ textDecoration: 'none' }}
+            >
+              Open AeroTrail (:8888)
+            </a>
+          )}
           <button
             type="button"
             className="btn-3d"

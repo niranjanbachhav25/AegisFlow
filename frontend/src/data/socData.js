@@ -9,6 +9,15 @@ export const MENU_ITEMS = [
     description: 'Real-Time Threat Intelligence & Auto-Remediation',
   },
   {
+    id: 'sites',
+    label: 'Sites & Multi-Tenant',
+    shortLabel: 'Sites',
+    icon: 'Layers',
+    badge: 'MULTI',
+    section: 'main',
+    description: 'Isolate Logs, Blocks, Settings & API Keys Per Domain',
+  },
+  {
     id: 'gateway',
     label: 'Live Website Monitor',
     shortLabel: 'Live Monitor',

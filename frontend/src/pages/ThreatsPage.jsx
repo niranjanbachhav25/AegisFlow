@@ -4,13 +4,13 @@ import Card3D from '../components/Card3D';
 import Scene3DWidget from '../components/Scene3DWidget';
 import { socApi } from '../api/socApi';
 
-export default function ThreatsPage({ searchQuery }) {
+export default function ThreatsPage({ searchQuery, activeSiteId = 'all', activeSite = null }) {
   const [severityFilter, setSeverityFilter] = useState('All');
   const [alerts, setAlerts] = useState([]);
 
   const loadAlerts = () => {
     socApi
-      .getGatewayLogs()
+      .getGatewayLogs(activeSiteId)
       .then((res) => {
         if (Array.isArray(res?.alerts)) setAlerts(res.alerts);
       })
@@ -19,7 +19,7 @@ export default function ThreatsPage({ searchQuery }) {
 
   useEffect(() => {
     loadAlerts();
-  }, []);
+  }, [activeSiteId]);
 
   const filtered = alerts.filter((inc) => {
     const sev = inc.severity || 'High';
@@ -35,7 +35,7 @@ export default function ThreatsPage({ searchQuery }) {
 
   const handleAckAll = async () => {
     try {
-      await socApi.acknowledgeAlerts();
+      await socApi.acknowledgeAlerts(activeSiteId);
       loadAlerts();
     } catch {
       // ignore
@@ -50,7 +50,9 @@ export default function ThreatsPage({ searchQuery }) {
       <div className="page-header-row">
         <div>
           <h1 className="page-title">Threats &amp; Incidents</h1>
-          <p className="page-subtitle">Real-time MySQL Security Alerts &amp; Incident Triage</p>
+          <p className="page-subtitle">
+            Real-time MySQL Security Alerts &amp; Incident Triage{activeSite ? ` • ${activeSite.domain}` : ' • All Sites'}
+          </p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           {['All', 'High', 'Medium', 'Low'].map((sev) => (

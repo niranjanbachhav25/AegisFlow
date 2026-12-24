@@ -5,9 +5,16 @@ import Sidebar from './components/Sidebar';
 import Background3D from './components/Background3D';
 import AegisLogo from './components/AegisLogo';
 import SocChatbot from './components/SocChatbot';
-import { getStoredAdminToken, setStoredAdminToken, socApi } from './api/socApi';
+import {
+  getStoredAdminToken,
+  getStoredSiteId,
+  setStoredAdminToken,
+  setStoredSiteId,
+  socApi,
+} from './api/socApi';
 
 import DashboardPage from './pages/DashboardPage';
+import SitesPage from './pages/SitesPage';
 import WebsiteGatewayPage from './pages/WebsiteGatewayPage';
 import ThreatsPage from './pages/ThreatsPage';
 import MitreAttackPage from './pages/MitreAttackPage';
@@ -22,6 +29,8 @@ import SettingsPage from './pages/SettingsPage';
 
 export default function App() {
   const [activePage, setActivePage] = useState('dashboard');
+  const [sites, setSites] = useState([]);
+  const [activeSiteId, setActiveSiteId] = useState(() => getStoredSiteId());
   const [targetDomain, setTargetDomain] = useState('aerotrail-travel.com');
   const [searchQuery, setSearchQuery] = useState('');
   const [feed, setFeed] = useState([]);
@@ -63,12 +72,44 @@ export default function App() {
     }, 6000);
   }, []);
 
-  const refreshFromDb = useCallback(async () => {
+  const activeSite =
+    String(activeSiteId) === 'all'
+      ? null
+      : sites.find((s) => String(s.id) === String(activeSiteId)) || null;
+  const effectiveSiteId = activeSite ? String(activeSite.id) : activeSiteId;
+  const effectiveDomain = activeSite?.domain || targetDomain;
+
+  const handleSelectSite = useCallback((nextId) => {
+    const clean = nextId && String(nextId) !== 'all' ? String(nextId) : 'all';
+    setActiveSiteId(clean);
+    setStoredSiteId(clean);
+  }, []);
+
+  const refreshSites = useCallback(async () => {
     try {
-      const [data, health, cfg] = await Promise.all([
-        socApi.listBlockedIps(),
-        socApi.getHealth().catch(() => null),
-        socApi.getSettings().catch(() => null),
+      const res = await socApi.listSites();
+      if (Array.isArray(res.items)) {
+        setSites(res.items);
+        if (
+          String(activeSiteId) !== 'all' &&
+          res.items.length > 0 &&
+          !res.items.some((s) => String(s.id) === String(activeSiteId))
+        ) {
+          handleSelectSite('all');
+        }
+      }
+    } catch {
+      // handled gracefully when backend offline
+    }
+  }, [activeSiteId, handleSelectSite]);
+
+  const refreshFromDb = useCallback(async (siteOverride = effectiveSiteId) => {
+    try {
+      const [data, health, cfg, siteRes] = await Promise.all([
+        socApi.listBlockedIps(siteOverride),
+        socApi.getHealth(siteOverride).catch(() => null),
+        socApi.getSettings(siteOverride).catch(() => null),
+        socApi.listSites().catch(() => null),
       ]);
       if (Array.isArray(data.items)) {
         setFeed(data.items);
@@ -76,14 +117,17 @@ export default function App() {
       if (health && typeof health.unreadAlerts === 'number') {
         setUnreadAlerts(health.unreadAlerts);
       }
-      if (cfg?.settings?.targetDomain) {
+      if (cfg?.settings?.targetDomain && (!siteOverride || String(siteOverride) === 'all')) {
         setTargetDomain(cfg.settings.targetDomain);
+      }
+      if (siteRes && Array.isArray(siteRes.items)) {
+        setSites(siteRes.items);
       }
       setDbOnline(true);
     } catch {
       setDbOnline(false);
     }
-  }, []);
+  }, [effectiveSiteId]);
 
   const restoreAdminSession = useCallback(async () => {
     const token = getStoredAdminToken();
@@ -97,11 +141,12 @@ export default function App() {
     }
   }, []);
 
-  const fetchLiveAnalytics = useCallback(async () => {
+  const fetchLiveAnalytics = useCallback(async (siteOverride = effectiveSiteId) => {
     try {
-      const [live, blockedData] = await Promise.all([
-        socApi.getLiveAnalytics(),
-        socApi.listBlockedIps().catch(() => null),
+      const [live, blockedData, siteRes] = await Promise.all([
+        socApi.getLiveAnalytics(siteOverride),
+        socApi.listBlockedIps(siteOverride).catch(() => null),
+        socApi.listSites().catch(() => null),
       ]);
       if (live && live.kpis) {
         setLiveAnalytics(live);
@@ -110,25 +155,28 @@ export default function App() {
       if (blockedData && Array.isArray(blockedData.items)) {
         setFeed(blockedData.items);
       }
+      if (siteRes && Array.isArray(siteRes.items)) {
+        setSites(siteRes.items);
+      }
       setDbOnline(true);
     } catch {
       setDbOnline(false);
     }
-  }, []);
+  }, [effectiveSiteId]);
 
   useEffect(() => {
-    refreshFromDb();
+    refreshFromDb(effectiveSiteId);
     restoreAdminSession();
-    fetchLiveAnalytics();
-  }, [refreshFromDb, restoreAdminSession, fetchLiveAnalytics]);
+    fetchLiveAnalytics(effectiveSiteId);
+  }, [effectiveSiteId, refreshFromDb, restoreAdminSession, fetchLiveAnalytics]);
 
   useEffect(() => {
     if (!liveStreamEnabled) return undefined;
     const id = setInterval(() => {
-      fetchLiveAnalytics();
+      fetchLiveAnalytics(effectiveSiteId);
     }, 1000);
     return () => clearInterval(id);
-  }, [liveStreamEnabled, fetchLiveAnalytics]);
+  }, [liveStreamEnabled, effectiveSiteId, fetchLiveAnalytics]);
 
   const handleLoginAdmin = async (username, password) => {
     if (dbOnline) {
@@ -169,14 +217,18 @@ export default function App() {
   const handleBlockIp = async (payload) => {
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     if (dbOnline) {
-      const res = await socApi.blockIp({ ...payload, time: timeStr });
+      const res = await socApi.blockIp({
+        ...payload,
+        siteId: payload.siteId ?? (activeSite ? activeSite.id : undefined),
+        time: timeStr,
+      });
       await refreshFromDb();
       return res.item;
     }
     const localItem = {
       id: `rem-${Date.now()}`,
       time: timeStr,
-      host: payload.host || 'aerotrail-travel.com',
+      host: payload.host || effectiveDomain,
       path: payload.path || '',
       ip: payload.ip,
       type: payload.type || 'Manual Block',
@@ -217,7 +269,8 @@ export default function App() {
     try {
       await socApi.visitWebsite({
         ip: testIp,
-        host: targetDomain,
+        siteId: activeSite ? activeSite.id : undefined,
+        host: effectiveDomain,
         path: '/wp-admin',
         method: 'GET',
         userAgent: 'sqlmap/1.7',
@@ -239,6 +292,9 @@ export default function App() {
           <DashboardPage
             feed={feed.filter((r) => r.status === 'BLOCKED')}
             liveAnalytics={liveAnalytics}
+            activeSite={activeSite}
+            sites={sites}
+            onSelectSite={handleSelectSite}
             liveStreamEnabled={liveStreamEnabled}
             onToggleLiveStream={() => setLiveStreamEnabled((v) => !v)}
             onTriggerAutoBlock={handleTriggerAutoBlock}
@@ -247,23 +303,54 @@ export default function App() {
             searchQuery={searchQuery}
           />
         );
+      case 'sites':
+        return (
+          <SitesPage
+            sites={sites}
+            activeSiteId={effectiveSiteId}
+            adminUser={adminUser}
+            onSelectSite={handleSelectSite}
+            onRefreshSites={refreshSites}
+            onNavigate={setActivePage}
+          />
+        );
       case 'gateway':
         return (
           <WebsiteGatewayPage
-            targetDomain={targetDomain}
+            targetDomain={effectiveDomain}
+            sites={sites}
+            activeSiteId={effectiveSiteId}
+            activeSite={activeSite}
             onAfterVisit={refreshFromDb}
             onNavigate={setActivePage}
             onRaiseLiveAlert={raiseLiveAlert}
           />
         );
       case 'threats':
-        return <ThreatsPage searchQuery={searchQuery} onRefreshFeed={refreshFromDb} />;
+        return (
+          <ThreatsPage
+            searchQuery={searchQuery}
+            activeSiteId={effectiveSiteId}
+            activeSite={activeSite}
+            onRefreshFeed={refreshFromDb}
+          />
+        );
       case 'mitre':
-        return <MitreAttackPage feed={feed} searchQuery={searchQuery} onNavigate={setActivePage} />;
+        return (
+          <MitreAttackPage
+            feed={feed}
+            activeSiteId={effectiveSiteId}
+            activeSite={activeSite}
+            searchQuery={searchQuery}
+            onNavigate={setActivePage}
+          />
+        );
       case 'firewall':
         return (
           <FirewallPage
             feed={feed}
+            activeSiteId={effectiveSiteId}
+            activeSite={activeSite}
             firewallRules={liveAnalytics.firewallRules}
             onRefreshAnalytics={fetchLiveAnalytics}
             onTriggerAutoBlock={handleTriggerAutoBlock}
@@ -274,13 +361,14 @@ export default function App() {
       case 'sources':
         return <ThreatSourcesPage feed={feed} liveAnalytics={liveAnalytics} searchQuery={searchQuery} onInspectItem={setInspectedItem} />;
       case 'traffic':
-        return <TrafficPage targetDomain={targetDomain} liveAnalytics={liveAnalytics} />;
+        return <TrafficPage targetDomain={activeSite ? activeSite.domain : 'All Sites'} liveAnalytics={liveAnalytics} />;
       case 'reports':
-        return <ReportsPage searchQuery={searchQuery} />;
+        return <ReportsPage searchQuery={searchQuery} activeSiteId={effectiveSiteId} activeSite={activeSite} />;
       case 'automation':
         return (
           <AutomationPage
             liveAnalytics={liveAnalytics}
+            activeSiteId={effectiveSiteId}
             onRefreshAnalytics={fetchLiveAnalytics}
             onTriggerAutoBlock={handleTriggerAutoBlock}
           />
@@ -293,6 +381,9 @@ export default function App() {
             onLogoutAdmin={handleLogoutAdmin}
             onUpdateProfile={handleUpdateProfile}
             feed={feed}
+            sites={sites}
+            activeSiteId={effectiveSiteId}
+            activeSite={activeSite}
             dbOnline={dbOnline}
             onBlockIp={handleBlockIp}
             onToggleBlockStatus={handleToggleBlockStatus}
@@ -308,9 +399,13 @@ export default function App() {
       case 'settings':
         return (
           <SettingsPage
-            targetDomain={targetDomain}
+            targetDomain={effectiveDomain}
+            sites={sites}
+            activeSiteId={effectiveSiteId}
+            activeSite={activeSite}
             services={liveAnalytics.services}
             onUpdateTargetDomain={setTargetDomain}
+            onRefreshSites={refreshSites}
           />
         );
       default:
@@ -318,6 +413,9 @@ export default function App() {
           <DashboardPage
             feed={feed.filter((r) => r.status === 'BLOCKED')}
             liveAnalytics={liveAnalytics}
+            activeSite={activeSite}
+            sites={sites}
+            onSelectSite={handleSelectSite}
             liveStreamEnabled={liveStreamEnabled}
             onToggleLiveStream={() => setLiveStreamEnabled((v) => !v)}
             onTriggerAutoBlock={handleTriggerAutoBlock}
@@ -339,7 +437,9 @@ export default function App() {
 
       <div className="aegis-shell">
         <Topbar
-          targetDomain={targetDomain}
+          sites={sites}
+          activeSiteId={effectiveSiteId}
+          onSelectSite={handleSelectSite}
           adminUser={adminUser}
           dbOnline={dbOnline}
           services={liveAnalytics.services}
@@ -524,7 +624,11 @@ export default function App() {
         </div>
       )}
 
-      <SocChatbot feed={feed} targetDomain={targetDomain} />
+      <SocChatbot
+        feed={feed}
+        targetDomain={activeSite ? activeSite.domain : 'All Sites'}
+        activeSiteId={effectiveSiteId}
+      />
     </div>
   );
 }

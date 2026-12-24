@@ -1,6 +1,7 @@
 import React from 'react';
 import { Bell, Lock, Menu, Search, UserCheck } from 'lucide-react';
 import AegisLogo from './AegisLogo';
+import SiteSwitcher from './SiteSwitcher';
 
 function getInitials(name) {
   if (!name) return 'AD';
@@ -12,7 +13,9 @@ function getInitials(name) {
 }
 
 export default function Topbar({
-  targetDomain,
+  sites = [],
+  activeSiteId = 'all',
+  onSelectSite,
   adminUser,
   dbOnline = false,
   services = {},
@@ -47,20 +50,13 @@ export default function Topbar({
       </div>
 
       <div className="topbar-pills">
-        <button
-          type="button"
-          className="status-pill"
-          onClick={() => onNavigate('settings')}
-          title="Configure Monitored Target"
-        >
-          <span>
-            Target: <strong>{targetDomain}</strong>
-          </span>
-          <span className="online-badge">
-            <span className={`pulse-dot ${services.targetApp !== false && dbOnline ? 'green' : ''}`} />
-            {services.targetApp ? 'ONLINE' : dbOnline ? 'MONITORED' : 'OFFLINE'}
-          </span>
-        </button>
+        <SiteSwitcher
+          sites={sites}
+          activeSiteId={activeSiteId}
+          onSelectSite={onSelectSite}
+          onManageSites={() => onNavigate('sites')}
+          dbOnline={dbOnline}
+        />
 
         <button
           type="button"

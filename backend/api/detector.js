@@ -80,6 +80,9 @@ export async function analyzeRequest(features, flaskMlUrl) {
             threatType,
             ruleId,
             engine: ml.model || 'XGBoost (.pkl)',
+            latencyMs: typeof ml.latency_ms === 'number' ? ml.latency_ms : null,
+            activeModel: ml.active_model || null,
+            shadow: ml.shadow || null,
             ...tag,
           };
         }

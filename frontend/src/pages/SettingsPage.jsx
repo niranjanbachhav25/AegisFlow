@@ -4,7 +4,14 @@ import Card3D from '../components/Card3D';
 import Scene3DWidget from '../components/Scene3DWidget';
 import { socApi } from '../api/socApi';
 
-export default function SettingsPage({ targetDomain, services = {}, onUpdateTargetDomain }) {
+export default function SettingsPage({
+  targetDomain,
+  activeSiteId = 'all',
+  activeSite = null,
+  services = {},
+  onUpdateTargetDomain,
+  onRefreshSites,
+}) {
   const [domainInput, setDomainInput] = useState(targetDomain);
   const [suspiciousLimit, setSuspiciousLimit] = useState(20);
   const [highRiskLimit, setHighRiskLimit] = useState(80);
@@ -15,7 +22,7 @@ export default function SettingsPage({ targetDomain, services = {}, onUpdateTarg
 
   useEffect(() => {
     socApi
-      .getSettings()
+      .getSettings(activeSiteId)
       .then((res) => {
         if (res.settings) {
           setDomainInput(res.settings.targetDomain);
@@ -27,21 +34,28 @@ export default function SettingsPage({ targetDomain, services = {}, onUpdateTarg
         }
       })
       .catch(() => {});
-  }, []);
+  }, [activeSiteId]);
 
   const handleSave = async (e) => {
     e.preventDefault();
     const cleanDomain = domainInput.trim() || 'aerotrail-travel.com';
-    onUpdateTargetDomain(cleanDomain);
+    if (!activeSite) {
+      onUpdateTargetDomain(cleanDomain);
+    }
     try {
-      await socApi.updateSettings({
-        targetDomain: cleanDomain,
-        suspiciousThreshold: suspiciousLimit,
-        highRiskThreshold: highRiskLimit,
-        flaskMlUrl: flaskMlUrl.trim(),
-        slackWebhookUrl: slackWebhookUrl.trim(),
-        autoBlockEnabled,
-      });
+      await socApi.updateSettings(
+        {
+          siteId: activeSite ? activeSite.id : undefined,
+          targetDomain: activeSite ? undefined : cleanDomain,
+          suspiciousThreshold: suspiciousLimit,
+          highRiskThreshold: highRiskLimit,
+          flaskMlUrl: flaskMlUrl.trim(),
+          slackWebhookUrl: slackWebhookUrl.trim(),
+          autoBlockEnabled,
+        },
+        activeSiteId
+      );
+      if (onRefreshSites) await onRefreshSites();
     } catch {
       // local fallback
     }
@@ -53,28 +67,43 @@ export default function SettingsPage({ targetDomain, services = {}, onUpdateTarg
     <div className="page-stage-3d">
       <div className="page-header-row">
         <div>
-          <h1 className="page-title">Protection Settings &amp; Integrations</h1>
+          <h1 className="page-title">
+            {activeSite ? `Settings • ${activeSite.domain}` : 'Protection Settings & Integrations'}
+          </h1>
           <p className="page-subtitle">
-            Configure Graduated Threshold Limits, Flask ML API (.pkl), Slack Webhook &amp; Target Domain
+            {activeSite
+              ? `Editing isolated per-site thresholds & connectors stored in MySQL site_settings for ${activeSite.name}`
+              : 'Editing global default thresholds (switch to a specific site in the Topbar to override per domain)'}
           </p>
         </div>
       </div>
 
       <div className="subpage-hero-grid">
-        <Card3D title="Protection Limits &amp; SOAR Connectors (Saved in MySQL)" disableTilt>
+        <Card3D
+          title={
+            activeSite
+              ? `Isolated Site Policy (${activeSite.domain})`
+              : 'Global Default Limits & SOAR Connectors (Saved in MySQL)'
+          }
+          disableTilt
+        >
           <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12.5 }}>
-              <span style={{ color: 'var(--text-secondary)' }}>Primary Protected Domain</span>
+              <span style={{ color: 'var(--text-secondary)' }}>
+                {activeSite ? 'Tenant Domain (manage rename on Sites page)' : 'Default Primary Protected Domain'}
+              </span>
               <input
                 type="text"
                 value={domainInput}
+                readOnly={Boolean(activeSite)}
                 onChange={(e) => setDomainInput(e.target.value)}
                 style={{
                   background: 'rgba(6, 20, 26, 0.9)',
                   border: '1px solid rgba(56, 189, 208, 0.25)',
                   borderRadius: 9,
                   padding: '8px 12px',
-                  color: '#eef8fa',
+                  color: activeSite ? '#22e6f5' : '#eef8fa',
+                  opacity: activeSite ? 0.85 : 1,
                   fontFamily: 'var(--font-mono)',
                 }}
               />

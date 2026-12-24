@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   LayoutGrid,
+  Layers,
   GlobeLock,
   AlertTriangle,
   Grid3x3,
@@ -19,6 +20,7 @@ import { MENU_ITEMS } from '../data/socData';
 
 const ICON_MAP = {
   LayoutGrid,
+  Layers,
   GlobeLock,
   AlertTriangle,
   Grid3x3,

@@ -27,6 +27,9 @@ export default function AdminPage({
   onLogoutAdmin,
   onUpdateProfile,
   feed,
+  sites = [],
+  activeSiteId = 'all',
+  activeSite = null,
   dbOnline,
   onBlockIp,
   onToggleBlockStatus,
@@ -37,7 +40,7 @@ export default function AdminPage({
 }) {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [ipInput, setIpInput] = useState('');
-  const [hostInput, setHostInput] = useState('aerotrail-travel.com');
+  const [hostInput, setHostInput] = useState(activeSite?.domain || 'aerotrail-travel.com');
   const [attackType, setAttackType] = useState('Brute Force');
   const [ruleInput, setRuleInput] = useState('ADMIN-WAF-01');
   const [notesInput, setNotesInput] = useState('');
@@ -61,13 +64,21 @@ export default function AdminPage({
     }
   }, [adminUser]);
 
+  useEffect(() => {
+    if (activeSite?.domain) {
+      setHostInput(activeSite.domain);
+    } else if (sites[0]?.domain) {
+      setHostInput(sites[0].domain);
+    }
+  }, [activeSite, sites]);
+
   const loadAdminExtras = async () => {
     if (!adminUser) return;
     try {
       const [wlRes, auditRes, cfgRes] = await Promise.all([
-        socApi.listWhitelist(),
-        socApi.listAuditLogs(),
-        socApi.getSettings().catch(() => null),
+        socApi.listWhitelist(activeSiteId),
+        socApi.listAuditLogs(activeSiteId),
+        socApi.getSettings(activeSiteId).catch(() => null),
       ]);
       setWhitelist(wlRes.items || []);
       setAuditLogs(auditRes.items || []);
@@ -83,7 +94,7 @@ export default function AdminPage({
     if (adminUser) {
       loadAdminExtras();
     }
-  }, [feed, adminUser]);
+  }, [feed, adminUser, activeSiteId]);
 
   // Require username & password gate whenever not signed in as admin
   if (!adminUser) {
@@ -96,12 +107,13 @@ export default function AdminPage({
   };
 
   const handleResetDemoLogs = async () => {
-    if (!window.confirm('Clear all blocked IPs, website logs, and alerts back to 0 in MySQL?')) return;
+    const scopeLabel = activeSite ? activeSite.domain : 'ALL sites';
+    if (!window.confirm(`Clear blocked IPs, website logs, and alerts back to 0 for ${scopeLabel} in MySQL?`)) return;
     try {
-      await socApi.resetLogs();
+      await socApi.resetLogs(activeSiteId);
       await onRefreshFeed();
       await loadAdminExtras();
-      showToast('success', 'All test logs and blocked IPs reset to 0');
+      showToast('success', `Cleared logs and blocked IPs for ${scopeLabel}`);
     } catch (err) {
       showToast('error', err.message || 'Reset failed');
     }
@@ -122,15 +134,16 @@ export default function AdminPage({
 
   const handleBackupDb = async () => {
     try {
-      const snapshot = await socApi.backupDatabase();
+      const snapshot = await socApi.backupDatabase(activeSiteId);
       const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `aegisflow-threat-db-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      const suffix = activeSite ? `-${activeSite.domain}` : '-all-sites';
+      a.download = `aegisflow-threat-db-backup${suffix}-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      showToast('success', 'Full Threat DB backup downloaded');
+      showToast('success', `Threat DB backup downloaded (${activeSite ? activeSite.domain : 'all sites'})`);
       loadAdminExtras();
     } catch (err) {
       showToast('error', err.message);
@@ -143,6 +156,7 @@ export default function AdminPage({
     try {
       await onBlockIp({
         ip: ipInput.trim(),
+        siteId: activeSite ? activeSite.id : sites.find((s) => s.domain === hostInput.trim())?.id,
         host: hostInput.trim() || 'aerotrail-travel.com',
         type: attackType,
         rule: ruleInput.trim() || 'ADMIN-WAF-01',
@@ -188,6 +202,7 @@ export default function AdminPage({
     try {
       await socApi.addWhitelist({
         ip: wlIp.trim(),
+        siteId: activeSite ? activeSite.id : undefined,
         label: wlLabel.trim() || 'Trusted Host',
       });
       setWlIp('');
@@ -214,6 +229,7 @@ export default function AdminPage({
     try {
       await socApi.addWhitelist({
         ip: row.ip,
+        siteId: row.siteId || (activeSite ? activeSite.id : undefined),
         label: `Unblocked from ${row.host}`,
       });
       showToast('success', `${row.ip} unblocked & protected in Whitelist`);
@@ -251,7 +267,8 @@ export default function AdminPage({
             </span>
           </div>
           <p className="page-subtitle">
-            Persistent MySQL 8.0 Storage (`aegisflow`) for Blocked IPs, Trusted Whitelist &amp; SOC Governance
+            Persistent MySQL 8.0 Storage (`aegisflow`) • Scope:{' '}
+            <strong style={{ color: '#22e6f5' }}>{activeSite ? activeSite.domain : 'All Sites'}</strong>
           </p>
         </div>
 
@@ -363,20 +380,39 @@ export default function AdminPage({
               </label>
 
               <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12 }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Target Host</span>
-                <input
-                  type="text"
-                  value={hostInput}
-                  onChange={(e) => setHostInput(e.target.value)}
-                  style={{
-                    background: 'rgba(6, 20, 26, 0.9)',
-                    border: '1px solid rgba(56, 189, 208, 0.25)',
-                    borderRadius: 8,
-                    padding: '8px 10px',
-                    color: '#eef8fa',
-                    fontSize: 12.5,
-                  }}
-                />
+                <span style={{ color: 'var(--text-secondary)' }}>Target Site / Host</span>
+                {sites.length > 0 ? (
+                  <select
+                    value={hostInput}
+                    onChange={(e) => setHostInput(e.target.value)}
+                    style={{
+                      background: 'rgba(6, 20, 26, 0.9)',
+                      border: '1px solid rgba(56, 189, 208, 0.25)',
+                      borderRadius: 8,
+                      padding: '8px 10px',
+                      color: '#eef8fa',
+                      fontSize: 12.5,
+                    }}
+                  >
+                    {sites.map((s) => (
+                      <option key={s.id} value={s.domain}>{s.domain} ({s.environment})</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    value={hostInput}
+                    onChange={(e) => setHostInput(e.target.value)}
+                    style={{
+                      background: 'rgba(6, 20, 26, 0.9)',
+                      border: '1px solid rgba(56, 189, 208, 0.25)',
+                      borderRadius: 8,
+                      padding: '8px 10px',
+                      color: '#eef8fa',
+                      fontSize: 12.5,
+                    }}
+                  />
+                )}
               </label>
             </div>
 
@@ -450,8 +486,8 @@ export default function AdminPage({
                       const next = e.target.checked;
                       setAutoRemediateEnabled(next);
                       try {
-                        await socApi.updateSettings({ autoBlockEnabled: next });
-                        showToast('success', `n8n Auto-Block ${next ? 'enabled' : 'disabled'} in MySQL`);
+                        await socApi.updateSettings({ autoBlockEnabled: next }, activeSiteId);
+                        showToast('success', `n8n Auto-Block ${next ? 'enabled' : 'disabled'} (${activeSite ? activeSite.domain : 'global'})`);
                       } catch {
                         // ignore
                       }
@@ -642,7 +678,8 @@ export default function AdminPage({
                     {w.ip}
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                    {w.label} • Added by {w.added_by}
+                    {w.label}
+                    {w.site_domain ? ` • ${w.site_domain}` : ''} • Added by {w.added_by}
                   </div>
                 </div>
                 <button
