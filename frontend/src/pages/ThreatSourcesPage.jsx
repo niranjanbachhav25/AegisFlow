@@ -1,7 +1,7 @@
 import React from 'react';
 import { Globe2 } from 'lucide-react';
 import Card3D from '../components/Card3D';
-import Globe3D from '../components/Globe3D';
+import AdvancedGlobe3D from '../components/AdvancedGlobe3D';
 import { ActiveThreatGauge } from '../components/ThreatCharts';
 
 export default function ThreatSourcesPage({ feed = [], liveAnalytics, searchQuery = '', onInspectItem }) {
@@ -30,7 +30,7 @@ export default function ThreatSourcesPage({ feed = [], liveAnalytics, searchQuer
       <div className="subpage-hero-grid">
         <Card3D title="3D Global Origin Vector Map (Live MySQL)">
           <div style={{ flex: 1, minHeight: 255 }}>
-            <Globe3D height="100%" blockedIps={feed} />
+            <AdvancedGlobe3D height="100%" blockedIps={feed} />
           </div>
         </Card3D>
 
