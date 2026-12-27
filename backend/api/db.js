@@ -194,6 +194,24 @@ export async function initDb() {
       created_at VARCHAR(64) NOT NULL
     ) ENGINE=InnoDB
   `);
+  
+    await pool.query(`
+    CREATE TABLE IF NOT EXISTS custom_firewall_rules (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      site_id INT NULL,
+      name VARCHAR(150) NOT NULL,
+      conditions_json JSON NOT NULL,
+      logic ENUM('AND','OR') NOT NULL DEFAULT 'AND',
+      action ENUM('ALLOW','MONITOR','CHALLENGE','BLOCK') NOT NULL,
+      priority INT NOT NULL DEFAULT 100,
+      enabled TINYINT NOT NULL DEFAULT 1,
+      hits INT NOT NULL DEFAULT 0,
+      created_at VARCHAR(64) NOT NULL,
+      updated_at VARCHAR(64) NOT NULL,
+      CONSTRAINT fk_custom_rules_site
+        FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB
+  `);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS site_settings (
@@ -305,6 +323,8 @@ export async function initDb() {
   await ensureColumn('blocked_ips', 'tactic', 'VARCHAR(64) DEFAULT NULL');
   await ensureColumn('website_logs', 'attack_technique', 'VARCHAR(32) DEFAULT NULL');
   await ensureColumn('website_logs', 'tactic', 'VARCHAR(64) DEFAULT NULL');
+  await ensureColumn('website_logs', 'custom_rule_id', 'INT DEFAULT NULL');
+  await ensureColumn('website_logs', 'custom_rule_action', 'VARCHAR(20) DEFAULT NULL');
 
   // Multi-tenant site_id columns on all tenant-scoped tables
   await ensureColumn('blocked_ips', 'site_id', 'INT DEFAULT NULL');
