@@ -625,7 +625,8 @@ export default function WebsiteGatewayPage({
                   <th>Request</th>
                   <th>Classification</th>
                   <th>ATT&amp;CK</th>
-                  <th>Risk</th>
+                  <th>Custom Rule ID</th>
+                  <th>Rule Action</th>
                   <th>Verdict</th>
                 </tr>
               </thead>
@@ -645,6 +646,16 @@ export default function WebsiteGatewayPage({
                         <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>—</span>
                       )}
                     </td>
+                                        <td style={{ fontFamily: 'var(--font-mono)', color: '#22e6f5' }}>
+                      {log.custom_rule_id ?? '—'}
+                    </td>
+                    <td>
+                      {log.custom_rule_action ? (
+                        <span className="attack-pill">{log.custom_rule_action}</span>
+                      ) : (
+                        <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>—</span>
+                      )}
+                    </td>
                     <td style={{ fontFamily: 'var(--font-mono)' }}>{log.ml_score}%</td>
                     <td>
                       <span
@@ -659,7 +670,7 @@ export default function WebsiteGatewayPage({
                 ))}
                 {filteredLogs.length === 0 && (
                   <tr>
-                    <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 20 }}>
+                    <td colSpan={8} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 20 }}>
                       No website requests logged in MySQL for this scope yet.
                     </td>
                   </tr>

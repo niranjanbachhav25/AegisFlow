@@ -24,6 +24,7 @@ import ThreatSourcesPage from './pages/ThreatSourcesPage';
 import TrafficPage from './pages/TrafficPage';
 import ReportsPage from './pages/ReportsPage';
 import AutomationPage from './pages/AutomationPage';
+import AuditHistoryPage from './pages/AuditHistoryPage';
 import AdminPage from './pages/AdminPage';
 import SettingsPage from './pages/SettingsPage';
 
@@ -373,6 +374,10 @@ export default function App() {
             onTriggerAutoBlock={handleTriggerAutoBlock}
           />
         );
+        case 'audit':
+          return <AuditHistoryPage 
+            activeSiteId={effectiveSiteId} />;
+
       case 'admin':
         return (
           <AdminPage

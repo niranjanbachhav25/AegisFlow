@@ -99,6 +99,15 @@ export const MENU_ITEMS = [
     description: 'Automated Webhook & Firewall Response Pipelines',
   },
   {
+    id: 'audit',
+    label: 'Audit History',
+    shortLabel: 'Audit History',
+    icon: 'FileText',
+    badge: 'LOGS',
+    section: 'bottom',
+    description: 'Admin Activity Tracking & Security Audit Trail',
+  },
+  {
     id: 'admin',
     label: 'Admin Console',
     shortLabel: 'Admin',

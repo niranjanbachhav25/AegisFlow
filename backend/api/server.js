@@ -419,6 +419,50 @@ async function notifySlackIfConfigured(settings, alertObj) {
   }
 }
 
+function matchCustomRule(rule, requestData) {
+  const conditions = typeof rule.conditions_json === 'string'
+    ? JSON.parse(rule.conditions_json)
+    : rule.conditions_json;
+
+  const checks = conditions.map((condition) => {
+    const actual = String(requestData[condition.field] ?? '').toLowerCase();
+    const expected = String(condition.value ?? '').toLowerCase();
+
+    switch (condition.operator) {
+      case 'equals': return actual === expected;
+      case 'contains': return actual.includes(expected);
+      case 'startsWith': return actual.startsWith(expected);
+      case 'endsWith': return actual.endsWith(expected);
+      default: return false;
+    }
+  });
+
+  return rule.logic === 'OR'
+    ? checks.some(Boolean)
+    : checks.every(Boolean);
+}
+
+async function getMatchedCustomRules(siteId, requestData) {
+  const pool = getPool();
+  const [rules] = await pool.execute(
+    `SELECT * FROM custom_firewall_rules
+     WHERE enabled = 1 AND (site_id = ? OR site_id IS NULL)
+     ORDER BY priority ASC`,
+    [siteId]
+  );
+
+  const matched = rules.filter(rule => matchCustomRule(rule, requestData));
+
+  for (const rule of matched) {
+    await pool.execute(
+      'UPDATE custom_firewall_rules SET hits = hits + 1 WHERE id = ?',
+      [rule.id]
+    );
+  }
+
+  return matched;
+}
+
 async function evaluateAndPersistVisit(input, fallbackIp = '203.0.113.25', req = null) {
   const pool = getPool();
   const site = await resolveSiteForIngest(input, req);
@@ -489,6 +533,17 @@ async function evaluateAndPersistVisit(input, fallbackIp = '203.0.113.25', req =
     };
   }
 
+ const matchedRules = await getMatchedCustomRules(siteId, {
+    ip, host, path: pathVal, method, userAgent, payload, statusCode,
+  });
+
+  const ruleContext = matchedRules.map(rule => ({
+    id: rule.id,
+    name: rule.name,
+    action: rule.action,
+    priority: rule.priority,
+  }));
+
   // 2. Score via Flask ML API (.pkl) or simple rules
   const analysis = await analyzeRequest(
     { ip, host, path: pathVal, method, userAgent, payload, failedAttempts, statusCode },
@@ -504,10 +559,10 @@ async function evaluateAndPersistVisit(input, fallbackIp = '203.0.113.25', req =
       ? { attackTechnique: analysis.attackTechnique, techniqueName: analysis.techniqueName, tactic: analysis.tactic }
       : mapDetectionToAttack({ threatType: analysis.threatType, ruleId: analysis.ruleId, path: pathVal, payload, userAgent, verdict: 'HACKER_BLOCKED' });
 
-    const [logRes] = await pool.execute(
-      `INSERT INTO website_logs (site_id, ip, host, path, method, user_agent, payload, ml_score, threat_type, attack_technique, tactic, verdict, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'HACKER_BLOCKED', ?)`,
-      [siteId, ip, host, pathVal, method, userAgent, payload, analysis.score, analysis.threatType, tag.attackTechnique, tag.tactic, nowIso]
+        const [logRes] = await pool.execute(
+      `INSERT INTO website_logs (site_id, ip, host, path, method, user_agent, payload, ml_score, threat_type, attack_technique, tactic, custom_rule_id, custom_rule_action, verdict, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'HACKER_BLOCKED', ?)`,
+      [siteId, ip, host, pathVal, method, userAgent, payload, analysis.score, analysis.threatType, tag.attackTechnique, tag.tactic, matchedRules[0]?.id ?? null, matchedRules[0]?.action ?? null, nowIso]
     );
     const [[log]] = await pool.execute('SELECT * FROM website_logs WHERE id = ?', [logRes.insertId]);
 
@@ -582,11 +637,12 @@ async function evaluateAndPersistVisit(input, fallbackIp = '203.0.113.25', req =
       ? { attackTechnique: analysis.attackTechnique, techniqueName: analysis.techniqueName, tactic: analysis.tactic }
       : mapDetectionToAttack({ threatType: analysis.threatType, ruleId: analysis.ruleId, path: pathVal, payload, userAgent, verdict: 'CHALLENGE_CAPTCHA' });
 
-    const [logRes] = await pool.execute(
-      `INSERT INTO website_logs (site_id, ip, host, path, method, user_agent, payload, ml_score, threat_type, attack_technique, tactic, verdict, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CHALLENGE_CAPTCHA', ?)`,
-      [siteId, ip, host, pathVal, method, userAgent, payload, analysis.score, analysis.threatType, tag.attackTechnique, tag.tactic, nowIso]
-    );
+       const [logRes] = await pool.execute(
+    `INSERT INTO website_logs (site_id, ip, host, path, method, user_agent, payload, ml_score, threat_type, attack_technique, tactic, custom_rule_id, custom_rule_action, verdict, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Valid Visitor', NULL, NULL, ?, ?, 'ALLOWED', ?)`,
+    [siteId, ip, host, pathVal, method, userAgent, payload, analysis.score, matchedRules[0]?.id ?? null, matchedRules[0]?.action ?? null, nowIso]
+  );
+
     const [[log]] = await pool.execute('SELECT * FROM website_logs WHERE id = ?', [logRes.insertId]);
 
     const [alertRes] = await pool.execute(
@@ -627,10 +683,11 @@ async function evaluateAndPersistVisit(input, fallbackIp = '203.0.113.25', req =
   }
 
   const [logRes] = await pool.execute(
-    `INSERT INTO website_logs (site_id, ip, host, path, method, user_agent, payload, ml_score, threat_type, attack_technique, tactic, verdict, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Valid Visitor', NULL, NULL, 'ALLOWED', ?)`,
-    [siteId, ip, host, pathVal, method, userAgent, payload, analysis.score, nowIso]
+    `INSERT INTO website_logs (site_id, ip, host, path, method, user_agent, payload, ml_score, threat_type, attack_technique, tactic, custom_rule_id, custom_rule_action, verdict, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Valid Visitor', NULL, NULL, ?, ?, 'ALLOWED', ?)`,
+    [siteId, ip, host, pathVal, method, userAgent, payload, analysis.score, matchedRules[0]?.id ?? null, matchedRules[0]?.action ?? null, nowIso]
   );
+
   const [[log]] = await pool.execute('SELECT * FROM website_logs WHERE id = ?', [logRes.insertId]);
 
   return {
@@ -1419,6 +1476,249 @@ async function startServer() {
         return sendJson(res, 200, { ok: true, ruleId, enabled, siteId: scopedSiteId });
       }
 
+          // Custom Firewall Rules - List & Create
+      if (req.method === 'GET' && pathname === '/api/firewall/custom-rules') {
+        const siteId = scopedSiteId;
+        const [rows] = siteId
+          ? await pool.execute(
+              'SELECT * FROM custom_firewall_rules WHERE site_id = ? OR site_id IS NULL ORDER BY priority ASC, id DESC',
+              [siteId]
+            )
+          : await pool.query(
+              'SELECT * FROM custom_firewall_rules WHERE site_id IS NULL ORDER BY priority ASC, id DESC'
+            );
+
+        return sendJson(res, 200, {
+          items: rows.map((r) => ({
+            ...r,
+            conditions: typeof r.conditions_json === 'string'
+              ? JSON.parse(r.conditions_json)
+              : r.conditions_json,
+            enabled: Boolean(r.enabled),
+          })),
+        });
+      }
+
+      if (req.method === 'POST' && pathname === '/api/firewall/custom-rules') {
+        const admin = await getAuthenticatedAdmin(req);
+        if (!admin) return sendJson(res, 401, { error: 'Admin login required' });
+
+        const body = await readBody(req);
+        const name = String(body.name || '').trim();
+        const logic = String(body.logic || 'AND').toUpperCase();
+        const action = String(body.action || '').toUpperCase();
+        const conditions = body.conditions;
+        const priority = Math.max(1, Math.min(9999, Number(body.priority) || 100));
+
+        const allowedFields = ['ip', 'host', 'path', 'method', 'userAgent', 'payload', 'statusCode'];
+        const allowedOperators = ['equals', 'contains', 'startsWith', 'endsWith'];
+
+        if (!name) return sendJson(res, 400, { error: 'Rule name is required' });
+        if (!['AND', 'OR'].includes(logic)) return sendJson(res, 400, { error: 'Logic must be AND or OR' });
+        if (!['ALLOW', 'MONITOR', 'CHALLENGE', 'BLOCK'].includes(action)) {
+          return sendJson(res, 400, { error: 'Invalid rule action' });
+        }
+        if (!Array.isArray(conditions) || !conditions.length) {
+          return sendJson(res, 400, { error: 'At least one condition is required' });
+        }
+
+        for (const condition of conditions) {
+          if (
+            !allowedFields.includes(condition.field) ||
+            !allowedOperators.includes(condition.operator) ||
+            condition.value === undefined ||
+            String(condition.value).length > 500
+          ) {
+            return sendJson(res, 400, { error: 'Invalid rule condition' });
+          }
+        }
+
+        const rawSiteId = body.siteId ?? scopedSiteId;
+        const siteId = rawSiteId && String(rawSiteId).toLowerCase() !== 'all'
+          ? Number(rawSiteId)
+          : null;
+
+        if (siteId !== null && (!Number.isInteger(siteId) || !(await getSiteById(siteId)))) {
+          return sendJson(res, 400, { error: 'Invalid site ID' });
+        }
+
+        const now = new Date().toISOString();
+        const [result] = await pool.execute(
+          `INSERT INTO custom_firewall_rules
+           (site_id, name, conditions_json, logic, action, priority, enabled, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+          [siteId, name, JSON.stringify(conditions), logic, action, priority, now, now]
+        );
+
+        await logAudit(
+          `${admin.name} (${admin.username})`,
+          'RULE_CREATED',
+          name,
+          `Created ${logic} rule with ${action} action`,
+          siteId
+        );
+
+        return sendJson(res, 201, { ok: true, id: result.insertId, message: 'Custom rule created' });
+      }
+
+            // Custom Firewall Rules - Update
+      const customRuleMatch = pathname.match(/^\/api\/firewall\/custom-rules\/(\d+)$/);
+
+      if (req.method === 'PATCH' && customRuleMatch) {
+        const admin = await getAuthenticatedAdmin(req);
+        if (!admin) return sendJson(res, 401, { error: 'Admin login required' });
+
+        const id = Number(customRuleMatch[1]);
+        const body = await readBody(req);
+        const [[existing]] = await pool.execute(
+          'SELECT * FROM custom_firewall_rules WHERE id = ?',
+          [id]
+        );
+        if (!existing) return sendJson(res, 404, { error: 'Custom rule not found' });
+
+        const name = body.name !== undefined ? String(body.name).trim() : existing.name;
+        const logic = String(body.logic || existing.logic).toUpperCase();
+        const action = String(body.action || existing.action).toUpperCase();
+        const priority = body.priority !== undefined
+          ? Math.max(1, Math.min(9999, Number(body.priority) || 100))
+          : existing.priority;
+        const enabled = body.enabled !== undefined
+          ? (body.enabled ? 1 : 0)
+          : existing.enabled;
+        const conditions = body.conditions !== undefined
+          ? body.conditions
+          : (typeof existing.conditions_json === 'string'
+              ? JSON.parse(existing.conditions_json)
+              : existing.conditions_json);
+
+        const allowedFields = ['ip', 'host', 'path', 'method', 'userAgent', 'payload', 'statusCode'];
+        const allowedOperators = ['equals', 'contains', 'startsWith', 'endsWith'];
+
+        if (!name || !['AND', 'OR'].includes(logic) ||
+            !['ALLOW', 'MONITOR', 'CHALLENGE', 'BLOCK'].includes(action) ||
+            !Array.isArray(conditions) || !conditions.length ||
+            conditions.some(c =>
+              !allowedFields.includes(c.field) ||
+              !allowedOperators.includes(c.operator) ||
+              c.value === undefined ||
+              String(c.value).length > 500
+            )) {
+          return sendJson(res, 400, { error: 'Invalid custom rule data' });
+        }
+
+        await pool.execute(
+          `UPDATE custom_firewall_rules
+           SET name = ?, conditions_json = ?, logic = ?, action = ?,
+               priority = ?, enabled = ?, updated_at = ?
+           WHERE id = ?`,
+          [name, JSON.stringify(conditions), logic, action, priority, enabled,
+            new Date().toISOString(), id]
+        );
+
+        const statusChanged = Number(existing.enabled) !== Number(enabled);
+
+const auditAction = statusChanged
+  ? (Number(enabled) ? 'RULE_ENABLED' : 'RULE_DISABLED')
+  : 'RULE_UPDATED';
+
+const auditDetails = statusChanged
+  ? (Number(enabled) ? 'Enabled custom firewall rule' : 'Disabled custom firewall rule')
+  : 'Updated custom firewall rule';
+
+await logAudit(
+  `${admin.name} (${admin.username})`,
+  auditAction,
+  name,
+  auditDetails,
+  existing.site_id
+);
+        return sendJson(res, 200, { ok: true, message: 'Custom rule updated' });
+      }
+
+      // Custom Firewall Rules - Delete
+      if (req.method === 'DELETE' && customRuleMatch) {
+        const admin = await getAuthenticatedAdmin(req);
+        if (!admin) return sendJson(res, 401, { error: 'Admin login required' });
+
+        const id = Number(customRuleMatch[1]);
+        const [[existing]] = await pool.execute(
+          'SELECT * FROM custom_firewall_rules WHERE id = ?',
+          [id]
+        );
+        if (!existing) return sendJson(res, 404, { error: 'Custom rule not found' });
+
+        await pool.execute('DELETE FROM custom_firewall_rules WHERE id = ?', [id]);
+
+        await logAudit(
+          `${admin.name} (${admin.username})`,
+          'RULE_DELETED',
+          existing.name,
+          'Deleted custom firewall rule',
+          existing.site_id
+        );
+
+        return sendJson(res, 200, { ok: true, message: 'Custom rule deleted' });
+      }
+
+          // Custom Firewall Rules - Test
+      if (req.method === 'POST' && pathname === '/api/firewall/custom-rules/test') {
+        const admin = await getAuthenticatedAdmin(req);
+        if (!admin) return sendJson(res, 401, { error: 'Admin login required' });
+
+        const body = await readBody(req);
+        const conditions = body.conditions;
+        const logic = String(body.logic || 'AND').toUpperCase();
+        const sample = body.sample || {};
+
+        const allowedFields = ['ip', 'host', 'path', 'method', 'userAgent', 'payload', 'statusCode'];
+        const allowedOperators = ['equals', 'contains', 'startsWith', 'endsWith'];
+
+        if (!Array.isArray(conditions) || !conditions.length ||
+            !['AND', 'OR'].includes(logic)) {
+          return sendJson(res, 400, { error: 'Valid conditions and AND/OR logic are required' });
+        }
+
+        for (const c of conditions) {
+          if (!allowedFields.includes(c.field) ||
+              !allowedOperators.includes(c.operator) ||
+              c.value === undefined) {
+            return sendJson(res, 400, { error: 'Invalid condition' });
+          }
+        }
+
+        const results = conditions.map((c) => {
+          const actual = String(sample[c.field] ?? '').toLowerCase();
+          const expected = String(c.value).toLowerCase();
+
+          let matched = false;
+          if (c.operator === 'equals') matched = actual === expected;
+          if (c.operator === 'contains') matched = actual.includes(expected);
+          if (c.operator === 'startsWith') matched = actual.startsWith(expected);
+          if (c.operator === 'endsWith') matched = actual.endsWith(expected);
+
+          return {
+            field: c.field,
+            operator: c.operator,
+            expected: c.value,
+            actual: sample[c.field] ?? null,
+            matched,
+          };
+        });
+
+        const matched = logic === 'AND'
+          ? results.every((r) => r.matched)
+          : results.some((r) => r.matched);
+
+        return sendJson(res, 200, {
+          ok: true,
+          logic,
+          matched,
+          action: matched ? String(body.action || 'BLOCK').toUpperCase() : null,
+          results,
+          message: matched ? 'Custom rule matched' : 'Custom rule did not match',
+        });
+      }
+      
       // Website Gateway & Nginx ingestion (tenant-aware via siteId / host / x-site-key)
       if (req.method === 'POST' && pathname === '/api/gateway/visit') {
         const body = await readBody(req);
@@ -1742,7 +2042,7 @@ async function startServer() {
           saved = row;
         }
 
-        const siteMap = await getSiteMap();
+        
         const actorLabel = source === 'n8n-auto' ? 'n8n-auto' : `${admin.name} (${admin.username})`;
         await logAudit(actorLabel, 'BLOCK_IP', ip, `${attackType} [${tag.attackTechnique || 'UNMAPPED'}] on ${host}${pathVal} (${ruleId})`, siteId);
         return sendJson(res, 201, { item: formatRow(saved, siteMap) });
@@ -1765,20 +2065,12 @@ async function startServer() {
         await pool.execute('UPDATE blocked_ips SET status = ?, notes = ? WHERE id = ?', [nextStatus, nextNotes, id]);
         const [[updated]] = await pool.execute('SELECT * FROM blocked_ips WHERE id = ?', [id]);
         const siteMap = await getSiteMap();
-        await logAudit(
-          `${admin.name} (${admin.username})`,
-          nextStatus === 'BLOCKED' ? 'REBLOCK_IP' : 'UNBLOCK_IP',
-          existing.ip,
-          `Status changed to ${nextStatus} on ${existing.host}`,
-          existing.site_id
-        );
         return sendJson(res, 200, { item: formatRow(updated, siteMap) });
       }
 
       if (req.method === 'DELETE' && patchMatch) {
         const admin = await getAuthenticatedAdmin(req);
         if (!admin) return sendJson(res, 401, { error: 'Admin login required' });
-
         const id = Number(patchMatch[1]);
         const [rows] = await pool.execute('SELECT * FROM blocked_ips WHERE id = ? LIMIT 1', [id]);
         const existing = rows[0];
@@ -1804,7 +2096,7 @@ async function startServer() {
             )
           : await pool.query(
               `SELECT w.*, s.domain AS site_domain, s.name AS site_name
-               FROM whitelist_ips w
+               FROMconst siteMap = await getSiteMap(); whitelist_ips w
                LEFT JOIN sites s ON s.id = w.site_id
                ORDER BY w.id DESC`
             );

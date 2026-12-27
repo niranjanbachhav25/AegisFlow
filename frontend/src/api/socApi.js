@@ -157,6 +157,33 @@ export const socApi = {
       method: 'POST',
     }),
 
+      // Custom Firewall Rules
+  listCustomRules: (siteId) =>
+    request(withSite('/api/firewall/custom-rules', siteId)),
+
+  createCustomRule: (payload) =>
+    request('/api/firewall/custom-rules', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateCustomRule: (id, payload) =>
+    request(`/api/firewall/custom-rules/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteCustomRule: (id) =>
+    request(`/api/firewall/custom-rules/${id}`, {
+      method: 'DELETE',
+    }),
+
+  testCustomRule: (payload) =>
+    request('/api/firewall/custom-rules/test', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   // Website Log Tracking & Intrusion Gatekeeper
   visitWebsite: (payload) =>
     request('/api/gateway/visit', {
